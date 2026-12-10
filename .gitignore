@@ -1,0 +1,95 @@
+# ---------------------------------------------------------------- OS / editors
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+.idea/
+*.iml
+*.suo
+*.user
+*.userprefs
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+*.swp
+*~
+
+# ------------------------------------------------------------- secrets / local
+.env
+.env.*
+!.env.example
+*.local
+secrets/
+# Never commit git credentials or agent tokens
+.git-credentials
+.dsh/
+
+# ---------------------------------------------------------------- Node / web
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.pnpm-debug.log
+.npm/
+dist/
+dist-ssr/
+build/
+out/
+coverage/
+.vite/
+.cache/
+*.tsbuildinfo
+
+# ----------------------------------------------------------------------- Godot
+.godot/
+*.translation
+
+# ----------------------------------------------------------------------- Unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+*.csproj
+*.unityproj
+*.sln
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# --------------------------------------------------------------------- Unreal
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+*.sln
+*.suo
+*.xcodeproj
+*.xcworkspace
+
+# --------------------------------------------------------------------- Blender
+*.blend1
+*.blend2
+*.blend3
+
+# ------------------------------------------------------------------- archives
+*.7z
+*.zip
+*.rar
+*.tar.gz

@@ -1,0 +1,32 @@
+# Normalise line endings for text sources
+* text=auto eol=lf
+
+*.sh    text eol=lf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.ktx2  binary
+*.exr   binary
+*.hdr   binary
+*.glb   binary
+*.gltf  text
+*.fbx   binary
+*.obj   text
+*.blend binary
+*.ttf   binary
+*.otf   binary
+*.wav   binary
+*.ogg   binary
+*.mp3   binary
+*.flac  binary
+
+# Git LFS is not enabled yet. Once it is, declare asset patterns here, e.g.
+# *.glb filter=lfs diff=lfs merge=lfs -text
+# *.png filter=lfs diff=lfs merge=lfs -text
+*.glb   diff=astextplain
