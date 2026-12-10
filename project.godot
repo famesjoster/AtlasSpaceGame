@@ -1,0 +1,27 @@
+config_version=5
+
+[application]
+
+config/name="Atlas Space Game"
+config/description="Experimental 3D space exploration game."
+run/main_scene="res://src/world/space_world.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+Controls="*res://src/core/controls.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[physics]
+
+3d/default_gravity=0.0
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

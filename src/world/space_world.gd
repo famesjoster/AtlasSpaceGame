@@ -1,0 +1,71 @@
+extends Node3D
+## Owner of the simulation: holds the [Frame], steps the ship, and remaps
+## absolute positions into the current local frame once per physics tick.
+##
+## This is the "captain's chair" of the runtime: every object that lives at
+## planetary distances carries an absolute [SpacePos] and is given a node
+## transform here, each tick, relative to a floating origin.
+
+## Starting altitude above the mean planetary radius, in metres.
+@export var start_altitude := 6000.0
+
+@onready var ship: ShipFlight = $Ship
+@onready var planet = $Planet
+@onready var starfield: MeshInstance3D = $Starfield
+@onready var readout: Label = $HUD/Readout
+
+var frame := Frame.new()
+
+var _look_accumulator := Vector2.ZERO
+
+
+func _ready() -> void:
+	$Sun.rotation_degrees = Vector3(-35.0, 40.0, 0.0)
+
+	var planet_radius: float = planet.planet_radius
+	planet.abs_pos = SpacePos.new()
+	ship.abs_pos = SpacePos.new(0.0, 0.0, planet_radius + start_altitude)
+	ship.velocity = Vector3.ZERO
+
+	frame.rebase_to(ship.abs_pos)
+	_sync_transforms()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Controls.is_mouse_captured():
+		_look_accumulator += event.relative
+
+
+func _physics_process(delta: float) -> void:
+	var ship_input := Controls.read_ship_input(_look_accumulator)
+	_look_accumulator = Vector2.ZERO
+
+	ship.step(delta, ship_input)
+
+	if frame.should_rebase(ship.abs_pos):
+		frame.rebase_to(ship.abs_pos)
+
+	_sync_transforms()
+
+
+func _sync_transforms() -> void:
+	ship.position = frame.localize(ship.abs_pos)
+	planet.position = frame.localize(planet.abs_pos)
+	# The starfield always surrounds the camera; stars do not parallax.
+	starfield.position = ship.position
+
+
+func _process(_delta: float) -> void:
+	if readout == null:
+		return
+	var altitude: float = ship.abs_pos.distance_to(planet.abs_pos) - planet.planet_radius
+	readout.text = "SPEED  %6.0f m/s\nALT    %6.0f m\nORIGIN %s" % [
+		ship.speed(),
+		altitude,
+		frame.origin.to_string(),
+	]
+
+
+## Absolute distance from the planet centre to the ship, in metres.
+func ship_distance_from_planet() -> float:
+	return ship.abs_pos.distance_to(planet.abs_pos)

@@ -1,0 +1,122 @@
+extends TestCase
+## Verifies the kinematic flight model without needing a window or physics server.
+
+const TICK := 1.0 / 60.0
+
+var _spawned: Array[ShipFlight] = []
+
+
+func run() -> void:
+	_test_idle_does_not_move()
+	_test_forward_thrust_accelerates_along_forward()
+	_test_speed_cap_holds()
+	_test_boost_raises_the_cap()
+	_test_retro_thrust_reverses()
+	_test_yaw_rotates_orthonormally()
+	_test_look_is_absolute_not_a_rate()
+	_test_zero_delta_is_safe()
+	for ship in _spawned:
+		ship.free()
+
+
+func _ship() -> ShipFlight:
+	var ship := ShipFlight.new()
+	_spawned.append(ship)
+	return ship
+
+
+func _step_for(ship: ShipFlight, input: ShipInput, seconds: float) -> void:
+	var ticks := int(round(seconds / TICK))
+	for i in range(ticks):
+		ship.step(TICK, input)
+
+
+func _test_idle_does_not_move() -> void:
+	var ship := _ship()
+	var start := ship.abs_pos.copy()
+	_step_for(ship, ShipInput.new(), 1.0)
+	assert_almost_eq(ship.speed(), 0.0, 1e-6, "idle ship stays still")
+	assert_almost_eq(ship.abs_pos.distance_to(start), 0.0, 1e-6, "idle ship keeps position")
+
+
+func _test_forward_thrust_accelerates_along_forward() -> void:
+	var ship := _ship()
+	var input := ShipInput.new()
+	input.thrust_forward = 1.0
+	_step_for(ship, input, 1.0)
+	assert_true(ship.velocity.z < -1.0, "accelerates along -Z (forward)")
+	assert_true(ship.abs_pos.z < 0.0, "absolute position advances along -Z")
+	assert_almost_eq(ship.speed(), ship.acceleration, 0.05, "one second of full thrust")
+
+
+func _test_speed_cap_holds() -> void:
+	var ship := _ship()
+	var input := ShipInput.new()
+	input.thrust_forward = 1.0
+	_step_for(ship, input, 30.0)
+	assert_true(ship.speed() <= ship.max_speed + 0.01, "speed stays at or below the cap")
+	assert_true(ship.speed() > ship.max_speed * 0.99, "and actually reaches the cap")
+
+
+func _test_boost_raises_the_cap() -> void:
+	var ship := _ship()
+	var input := ShipInput.new()
+	input.thrust_forward = 1.0
+	input.boost = 1.0
+	_step_for(ship, input, 30.0)
+	assert_true(ship.speed() > ship.max_speed, "boost exceeds the unboosted cap")
+	assert_true(
+		ship.speed() <= ship.max_speed * ship.boost_multiplier + 0.01,
+		"but stays within the boosted cap"
+	)
+
+
+func _test_retro_thrust_reverses() -> void:
+	var ship := _ship()
+	var forward := ShipInput.new()
+	forward.thrust_forward = 1.0
+	_step_for(ship, forward, 2.0)
+	var speed_before := ship.velocity.length()
+	var retro := ShipInput.new()
+	retro.thrust_forward = -1.0
+	_step_for(ship, retro, 4.0)
+	assert_true(ship.velocity.z > 0.0, "retro thrust reverses velocity")
+	assert_true(speed_before > 0.0, "ship was actually moving beforehand")
+
+
+func _test_yaw_rotates_orthonormally() -> void:
+	var ship := _ship()
+	var input := ShipInput.new()
+	input.yaw = 1.0
+	_step_for(ship, input, 1.0)
+	var forward := -ship.basis.z
+	assert_true(forward.distance_to(Vector3.FORWARD) > 0.05, "forward vector rotated")
+	assert_almost_eq(ship.basis.x.length(), 1.0, 1e-4, "basis stays normalised")
+	assert_almost_eq(ship.basis.x.dot(ship.basis.y), 0.0, 1e-4, "basis stays orthogonal")
+
+
+func _test_look_is_absolute_not_a_rate() -> void:
+	var a := _ship()
+	var look := ShipInput.new()
+	look.look_pitch = 0.25
+	a.step(TICK, look)
+
+	var b := _ship()
+	var rate := ShipInput.new()
+	rate.pitch = 1.0
+	b.step(TICK, rate)
+
+	assert_true(
+		not a.basis.is_equal_approx(b.basis),
+		"mouse look and key rate produce different rotations"
+	)
+	var angle := a.basis.z.angle_to(Vector3.BACK)
+	assert_almost_eq(angle, 0.25, 1e-3, "look_pitch rotates by exactly that many radians")
+
+
+func _test_zero_delta_is_safe() -> void:
+	var ship := _ship()
+	var input := ShipInput.new()
+	input.thrust_forward = 1.0
+	ship.step(0.0, input)
+	assert_almost_eq(ship.velocity.length(), 0.0, 1e-9, "zero delta produces no velocity")

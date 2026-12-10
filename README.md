@@ -1,21 +1,67 @@
 # Atlas Space Game
 
-An experimental 3D space exploration game.
+An experimental 3D space exploration game. Fly a ship between star systems, land
+on procedurally generated worlds, and get out to walk around. Everything derived
+from a seed. Low-poly for now.
 
 ## Status
 
-Pre-prototype. The repository has just been initialised — engine/runtime choice and
-project layout are still to be decided.
+Early scaffold. The ship flies in a real coordinate system, a procedural planet
+exists, and the floating-origin maths is tested. No collision, landing, or
+on-foot player yet — see the roadmap in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Requirements
+
+- [Godot 4.7.2](https://godotengine.org/) (standard build; we use the
+  Compatibility renderer so HTML5 export stays possible)
+
+Point `GODOT` at the binary if it is not on your `PATH`:
+
+```bash
+export GODOT=/path/to/Godot_v4.7.2-stable_linux.x86_64
+```
+
+## Running
+
+```bash
+./tools/run.sh
+```
+
+Or open `project.godot` in the Godot editor and press F5.
+
+## Tests
+
+```bash
+./tools/test.sh
+```
+
+Runs headless and exits non-zero on failure.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| `W` / `S` | Thrust forward / retro |
+| `A` / `D` | Strafe left / right |
+| `Space` / `C` | Thrust up / down |
+| `Arrow keys` | Pitch / yaw |
+| `Q` / `E` | Roll |
+| `Shift` | Boost |
+| Mouse | Pitch / yaw (captured by default) |
+| `Esc` | Release / capture mouse |
 
 ## Layout
 
-_TBD — this section will describe the directory structure once the stack is chosen._
+```
+src/core/     coordinates, frames, input
+src/ship/     flight model
+src/planet/   procedural planet generation
+src/world/    simulation owner, main scene
+src/env/      shaders
+tests/        headless test suites
+tools/        run and test helpers
+docs/         architecture notes
+```
 
-## Getting started
-
-_TBD._
-
-## 3D assets
-
-Large binary assets (meshes, textures, audio, `.blend`/`.fbx`/`.glb` sources) should
-go through Git LFS rather than plain Git. See [`.gitattributes`](./.gitattributes).
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before touching `src/core/` —
+the coordinate system choices there affect everything else.

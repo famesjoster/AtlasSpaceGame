@@ -1,0 +1,55 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/world/space_world.gd" id="1_world"]
+[ext_resource type="Script" path="res://src/ship/ship_flight.gd" id="2_ship"]
+[ext_resource type="Script" path="res://src/planet/planet.gd" id="3_planet"]
+[ext_resource type="Shader" path="res://src/env/starfield.gdshader" id="4_stars"]
+
+[sub_resource type="Environment" id="Environment_space"]
+background_mode = 1
+background_color = Color(0, 0, 0, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_stars"]
+shader = ExtResource("4_stars")
+
+[sub_resource type="SphereMesh" id="SphereMesh_stars"]
+radius = 25000.0
+height = 50000.0
+radial_segments = 64
+rings = 32
+
+[node name="SpaceWorld" type="Node3D"]
+script = ExtResource("1_world")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_space")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+light_energy = 1.5
+shadow_enabled = false
+
+[node name="Starfield" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("SphereMesh_stars")
+material_override = SubResource("ShaderMaterial_stars")
+
+[node name="Planet" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+script = ExtResource("3_planet")
+
+[node name="Ship" type="Node3D" parent="."]
+script = ExtResource("2_ship")
+
+[node name="Camera3D" type="Camera3D" parent="Ship"]
+near = 0.5
+far = 60000.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Readout" type="Label" parent="HUD"]
+offset_left = 18.0
+offset_top = 14.0
+offset_right = 420.0
+offset_bottom = 120.0
+theme_override_colors/font_color = Color(0.72, 0.86, 1, 1)
+theme_override_font_sizes/font_size = 16

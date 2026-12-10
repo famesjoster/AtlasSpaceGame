@@ -1,0 +1,47 @@
+extends Node
+## Headless test entry point.
+##
+## Run with:  ./tools/test.sh
+## or:        godot --headless --path . res://tests/test_runner.tscn
+##
+## Exits non-zero if any assertion fails, so CI can gate on it.
+
+const SUITES = [
+	preload("res://tests/test_space_pos.gd"),
+	preload("res://tests/test_frame.gd"),
+	preload("res://tests/test_planet_gen.gd"),
+	preload("res://tests/test_ship_flight.gd"),
+]
+
+
+func _ready() -> void:
+	print("")
+	print("Atlas Space Game - headless test run")
+	print("------------------------------------")
+
+	var total_assertions := 0
+	var total_failures := 0
+
+	for suite_script: Script in SUITES:
+		var suite: TestCase = suite_script.new()
+		suite.run()
+		total_assertions += suite.assertion_count
+		var file_name := suite_script.resource_path.get_file()
+		if suite.failures.is_empty():
+			print("  PASS  %-28s %3d assertions" % [file_name, suite.assertion_count])
+		else:
+			total_failures += suite.failures.size()
+			print(
+				"  FAIL  %-28s %3d assertions, %d failures"
+				% [file_name, suite.assertion_count, suite.failures.size()]
+			)
+			for failure in suite.failures:
+				print("          - %s" % failure)
+
+	print("------------------------------------")
+	print("%d assertions, %d failure(s)" % [total_assertions, total_failures])
+	if total_failures == 0:
+		print("RESULT: PASS")
+	else:
+		print("RESULT: FAIL")
+	get_tree().quit(0 if total_failures == 0 else 1)
