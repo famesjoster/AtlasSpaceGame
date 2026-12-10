@@ -47,8 +47,9 @@ at the origin.
 2. rebase the frame if the ship has drifted past the threshold,
 3. write every node transform through `localize()`.
 
-Starfield and other cosmetic effects are excluded from this: they are children
-of the camera and never parallax.
+The starfield is a sibling of the ship, not a child of the camera: it copies
+the ship's local position each tick so it always surrounds the camera, but it
+does not inherit the ship's rotation, so stars stay fixed as the ship rolls.
 
 ### Rules for new code
 

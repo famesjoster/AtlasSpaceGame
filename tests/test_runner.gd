@@ -26,8 +26,13 @@ func _ready() -> void:
 	for suite_script: Script in SUITES:
 		var suite: TestCase = suite_script.new()
 		suite.run()
-		total_assertions += suite.assertion_count
 		var file_name := suite_script.resource_path.get_file()
+		# A suite that asserts nothing is broken, not passing. This also
+		# catches a suite that died on a runtime error before its first
+		# assertion, which would otherwise report a clean PASS.
+		if suite.assertion_count == 0:
+			suite.failures.append("suite made no assertions (did it crash?)")
+		total_assertions += suite.assertion_count
 		if suite.failures.is_empty():
 			print("  PASS  %-28s %3d assertions" % [file_name, suite.assertion_count])
 		else:

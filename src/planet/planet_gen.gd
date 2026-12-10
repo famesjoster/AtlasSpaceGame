@@ -29,10 +29,13 @@ static func build_mesh(
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = frequency
 
-	# Vertex grid, rings x segments, longitudes wrapping.
+	# Vertex grid, rings x segments, longitudes wrapping. The end rings are
+	# pinned to exact poles: sin(PI) is not quite zero, which would otherwise
+	# leave a tiny ring at the south pole and emit sliver triangles there.
 	var grid: Array = []
 	for r in range(rings + 1):
 		var polar := PI * float(r) / float(rings)
+		var at_pole := r == 0 or r == rings
 		var row: Array = []
 		for s in range(segments):
 			var lon := TAU * float(s) / float(segments)
@@ -41,6 +44,8 @@ static func build_mesh(
 				cos(polar),
 				sin(polar) * sin(lon),
 			).normalized()
+			if at_pole:
+				dir = Vector3(0.0, 1.0 if r == 0 else -1.0, 0.0)
 			var height := noise.get_noise_3dv(dir)
 			row.append(dir * (radius * (1.0 + height * displacement)))
 		grid.append(row)
@@ -80,11 +85,21 @@ static func _add_triangle(
 		normal = -normal
 	normal = normal.normalized()
 
-	var colour := elevation_colour((a.length() - radius) / (radius * displacement))
+	var colour := elevation_colour(_normalised_elevation(a, radius, displacement))
 	for vertex in [a, b, c]:
 		surface.set_color(colour)
 		surface.set_normal(normal)
 		surface.add_vertex(vertex)
+
+
+## Maps a vertex on the displaced surface to -1 (basin) .. +1 (peak).
+## Guards the flat-planet case: a displacement of zero is legitimate and
+## would otherwise divide zero by zero and produce NaN colours.
+static func _normalised_elevation(vertex: Vector3, radius: float, displacement: float) -> float:
+	var relief := radius * displacement
+	if is_zero_approx(relief):
+		return 0.0
+	return (vertex.length() - radius) / relief
 
 
 ## Maps normalised elevation (-1 = basins, +1 = peaks) to a rock palette.

@@ -1,74 +1,99 @@
 extends TestCase
-## Verifies procedural planet generation is deterministic and in bounds.
+## Verifies procedural planet generation: determinism, bounds, clamping and
+## the degenerate cases that produce invisible-but-broken output.
 
 
 func run() -> void:
-	_test_empty_guards()
-	_test_vertex_count()
+	_test_parameter_clamping()
+	_test_exact_triangle_count()
 	_test_deterministic_from_seed()
 	_test_different_seeds_differ()
 	_test_vertices_within_displacement_bounds()
+	_test_zero_displacement_produces_finite_colours()
 	_test_elevation_palette()
 
 
-func _test_empty_guards() -> void:
-	var mesh := PlanetGen.build_mesh(100.0, 1, 2, 1)
-	assert_eq(mesh.get_surface_count(), 1, "degenerate parameters still build a surface")
+func _vertices_of(mesh: ArrayMesh) -> PackedVector3Array:
+	return mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 
 
-func _test_vertex_count() -> void:
+func _test_parameter_clamping() -> void:
+	# 2 segments and 1 ring would be nonsensical; both are clamped up.
+	var mesh := PlanetGen.build_mesh(1000.0, 1, 2, 1)
+	var segments := 3
+	var rings := 2
+	var expected := (2 * segments * rings - 2 * segments) * 3
+	assert_eq(mesh.get_surface_count(), 1, "degenerate parameters still build one surface")
+	assert_eq(
+		_vertices_of(mesh).size(),
+		expected,
+		"segments clamp to 3 and rings clamp to 2"
+	)
+
+
+func _test_exact_triangle_count() -> void:
 	var segments := 16
 	var rings := 8
-	var mesh := PlanetGen.build_mesh(1000.0, 7, segments, rings)
-	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	# Two triangles per quad, three vertices each, minus zero-area triangles
-	# collapsed at the poles (which are skipped rather than emitted degenerate).
-	var maximum := segments * rings * 6
-	assert_eq(vertices.size() % 3, 0, "geometry is emitted as whole triangles")
-	assert_true(vertices.size() > 0, "mesh is not empty")
-	assert_true(
-		vertices.size() >= int(maximum * 0.85) and vertices.size() <= maximum,
-		"vertex count near the %d maximum (got %d)" % [maximum, vertices.size()]
-	)
+	var vertices := _vertices_of(PlanetGen.build_mesh(1000.0, 7, segments, rings))
+	# Two triangles per quad, minus the zero-area triangle at each pole of
+	# every longitude wedge.
+	var triangles := 2 * segments * rings - 2 * segments
+	assert_eq(vertices.size(), triangles * 3, "exact vertex count for a %dx%d mesh" % [segments, rings])
 
 
 func _test_deterministic_from_seed() -> void:
 	var a := PlanetGen.build_mesh(1000.0, 4242, 16, 8, 0.05)
 	var b := PlanetGen.build_mesh(1000.0, 4242, 16, 8, 0.05)
-	var va: PackedVector3Array = a.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var vb: PackedVector3Array = b.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var va := _vertices_of(a)
+	var vb := _vertices_of(b)
 	assert_eq(va.size(), vb.size(), "same seed produces same vertex count")
 	assert_true(va.size() > 0, "mesh is not empty")
-	for i in range(mini(64, va.size())):
-		assert_vector_approx(va[i], vb[i], 1e-5, "vertex %d reproducible" % i)
+	var mismatch := -1
+	for i in range(va.size()):
+		if va[i].distance_to(vb[i]) > 1e-5:
+			mismatch = i
+			break
+	assert_eq(mismatch, -1, "every vertex is reproducible (first mismatch index)")
 
 
 func _test_different_seeds_differ() -> void:
-	var a := PlanetGen.build_mesh(1000.0, 1, 16, 8, 0.05)
-	var b := PlanetGen.build_mesh(1000.0, 2, 16, 8, 0.05)
-	var va: PackedVector3Array = a.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var vb: PackedVector3Array = b.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var differs := false
-	for i in range(mini(64, va.size())):
+	var va := _vertices_of(PlanetGen.build_mesh(1000.0, 1, 16, 8, 0.05))
+	var vb := _vertices_of(PlanetGen.build_mesh(1000.0, 2, 16, 8, 0.05))
+	assert_eq(va.size(), vb.size(), "seed does not change topology")
+	var differing := 0
+	for i in range(va.size()):
 		if va[i].distance_to(vb[i]) > 1e-3:
-			differs = true
-			break
-	assert_true(differs, "different seeds produce different terrain")
+			differing += 1
+	assert_true(differing > va.size() / 2, "different seeds change most vertices")
 
 
 func _test_vertices_within_displacement_bounds() -> void:
 	var radius := 1000.0
 	var displacement := 0.05
-	var mesh := PlanetGen.build_mesh(radius, 99, 24, 12, displacement)
-	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var vertices := _vertices_of(PlanetGen.build_mesh(radius, 99, 24, 12, displacement))
 	var lowest := radius * (1.0 - displacement)
 	var highest := radius * (1.0 + displacement)
+	var worst := 0.0
+	var outside := 0
 	for vertex in vertices:
 		var distance := vertex.length()
-		if distance < lowest - 1e-3 or distance > highest + 1e-3:
-			assert_true(false, "vertex %.2f outside [%.2f, %.2f]" % [distance, lowest, highest])
+		var excess := maxf(lowest - distance, distance - highest)
+		if excess > 1e-3:
+			outside += 1
+			worst = maxf(worst, excess)
+	assert_eq(outside, 0, "all vertices inside [%.2f, %.2f] (worst excess %.4f)" % [lowest, highest, worst])
+
+
+func _test_zero_displacement_produces_finite_colours() -> void:
+	# A perfectly smooth planet is legitimate and must not divide by zero.
+	var mesh := PlanetGen.build_mesh(1000.0, 5, 12, 6, 0.0)
+	var colours: PackedColorArray = mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	assert_true(colours.size() > 0, "vertex colours were emitted")
+	for colour in colours:
+		if not (is_finite(colour.r) and is_finite(colour.g) and is_finite(colour.b)):
+			assert_true(false, "vertex colour is not finite: %s" % colour)
 			return
-	assert_true(true, "all vertices within displacement bounds")
+	assert_true(true, "all vertex colours are finite")
 
 
 func _test_elevation_palette() -> void:

@@ -37,6 +37,11 @@ func assert_almost_eq(
 	actual: float, expected: float, tolerance: float = 1e-6, message: String = ""
 ) -> void:
 	assertion_count += 1
+	# NaN compares false against everything, so a NaN result would silently
+	# pass a naive abs(actual - expected) <= tolerance check.
+	if not (is_finite(actual) and is_finite(expected)):
+		_record(false, "%s (non-finite value: got %s, expected %s)" % [message, actual, expected])
+		return
 	if absf(actual - expected) > tolerance:
 		_record(
 			false,
@@ -48,9 +53,14 @@ func assert_vector_approx(
 	actual: Vector3, expected: Vector3, tolerance: float = 1e-4, message: String = ""
 ) -> void:
 	assertion_count += 1
+	for component: float in [actual.x, actual.y, actual.z, expected.x, expected.y, expected.z]:
+		if not is_finite(component):
+			_record(false, "%s (non-finite vector: got %s, expected %s)" % [message, actual, expected])
+			return
 	if actual.distance_to(expected) > tolerance:
 		_record(false, "%s (got %s, expected %s)" % [message, actual, expected])
 
 
-func _record(_ok: bool, message: String) -> void:
-	failures.append(message)
+func _record(ok: bool, message: String) -> void:
+	if not ok:
+		failures.append(message)

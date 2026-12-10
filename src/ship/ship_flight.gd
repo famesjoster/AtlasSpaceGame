@@ -26,6 +26,10 @@ extends Node3D
 ## vacuum, so this is a gameplay convenience, not physics.
 @export var linear_damping := 0.15
 
+## How quickly excess speed is bled off after boost ends, in m/s^2.
+## Without this the speed cap would cut velocity instantly on release.
+@export var overspeed_decay := 600.0
+
 ## Absolute position of the ship in world coordinates.
 var abs_pos: SpacePos = SpacePos.new()
 
@@ -49,8 +53,11 @@ func step(delta: float, input: ShipInput) -> void:
 
 
 func _apply_rotation(delta: float, input: ShipInput) -> void:
-	# Mouse look is an absolute per-frame rotation, key axes are rates.
-	var rate := Vector3(input.pitch, input.yaw, input.roll) * rotation_rate
+	# Godot rotates counter-clockwise about each local axis, so a positive
+	# rotation about +Y yaws left and about +Z rolls left. Input axes are
+	# expressed as "positive means right", so yaw and roll are negated here.
+	# Mouse look is already in that convention and is applied unnegated.
+	var rate := Vector3(input.pitch, -input.yaw, -input.roll) * rotation_rate
 	var local_delta := rate * delta + Vector3(input.look_pitch, input.look_yaw, 0.0)
 	if local_delta.is_zero_approx():
 		return
@@ -72,8 +79,13 @@ func _apply_thrust(delta: float, input: ShipInput) -> void:
 		velocity = velocity.lerp(Vector3.ZERO, clampf(linear_damping * delta, 0.0, 1.0))
 
 	var speed_limit := max_speed * boost_factor
-	if velocity.length() > speed_limit:
-		velocity = velocity.limit_length(speed_limit)
+	var speed := velocity.length()
+	if speed > speed_limit:
+		# Bleed excess speed off at a finite rate instead of clamping the
+		# velocity outright, so releasing boost does not teleport the ship
+		# from boost speed to cruise speed in a single tick.
+		var bleed := overspeed_decay * delta
+		velocity = velocity * (maxf(speed - bleed, speed_limit) / speed)
 
 
 ## Current speed in m/s.

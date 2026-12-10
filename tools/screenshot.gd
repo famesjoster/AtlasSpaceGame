@@ -49,4 +49,27 @@ func _process(_delta: float) -> void:
 		"screenshot: wrote %s (%dx%d)"
 		% [_output_path, image.get_width(), image.get_height()]
 	)
+
+	# A black or uniform frame usually means the scene failed to draw, or a
+	# shader failed to compile. Saving the PNG first keeps it available for
+	# inspection while still failing the run.
+	var lit_samples := 0
+	var total_samples := 0
+	for y in range(0, image.get_height(), 16):
+		for x in range(0, image.get_width(), 16):
+			var colour := image.get_pixel(x, y)
+			if colour.r + colour.g + colour.b > 0.05:
+				lit_samples += 1
+			total_samples += 1
+
+	if lit_samples == 0:
+		printerr("screenshot: frame is entirely black (%d samples)" % total_samples)
+		get_tree().quit(1)
+		return
+	if lit_samples == total_samples:
+		printerr("screenshot: frame is a flat colour - nothing drew")
+		get_tree().quit(1)
+		return
+
+	print("screenshot: frame has content (%d/%d lit samples)" % [lit_samples, total_samples])
 	get_tree().quit(0)

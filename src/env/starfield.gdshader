@@ -27,8 +27,10 @@ void fragment() {
 	float h = hash13(cell);
 	// Random point inside the cell, then a soft radial falloff.
 	vec3 offset = vec3(hash13(cell + 1.7), hash13(cell + 5.3), hash13(cell + 9.1));
-	float distance = length(scaled - (cell + offset));
-	float core = smoothstep(0.55, 0.0, distance);
+	float dist = length(scaled - (cell + offset));
+	// Ascending edges only: reversed-edge smoothstep is undefined in GLSL and
+	// behaves differently on some WebGL/ANGLE drivers.
+	float core = 1.0 - smoothstep(0.0, 0.55, dist);
 	float present = step(1.0 - density, h);
 	float magnitude = 0.35 + 0.65 * fract(h * 437.0);
 	vec3 colour = star_colour * core * present * magnitude * brightness;

@@ -15,7 +15,10 @@ func _test_basic_math() -> void:
 	assert_almost_eq(b.x, 2.0, 1e-9, "translated x")
 	assert_almost_eq(b.y, 1.0, 1e-9, "translated y")
 	assert_almost_eq(b.z, 3.0, 1e-9, "translated z")
-	assert_eq(a, a, "same reference compares equal") 
+	assert_eq(a, a, "a value equals itself")
+	assert_true(
+		SpacePos.new(1.0, 2.0, 3.0).x == a.x, "independently constructed values agree"
+	)
 	assert_almost_eq(a.distance_to(SpacePos.new(1.0, 2.0, 5.0)), 2.0, 1e-9, "distance")
 	assert_almost_eq(SpacePos.new(3.0, 4.0, 0.0).length(), 5.0, 1e-9, "length")
 
