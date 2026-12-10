@@ -10,6 +10,8 @@ Early scaffold. The ship flies in a real coordinate system, a procedural planet
 exists, and the floating-origin maths is tested. No collision, landing, or
 on-foot player yet — see the roadmap in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+![First rendered frame: a low-poly procedural planet with the ship's HUD](docs/first-frame.png)
+
 ## Requirements
 
 - [Godot 4.7.2](https://godotengine.org/) (standard build; we use the
@@ -36,6 +38,17 @@ Or open `project.godot` in the Godot editor and press F5.
 ```
 
 Runs headless and exits non-zero on failure.
+
+## Visual verification
+
+```bash
+./tools/screenshot.sh                       # -> screenshots/game.png
+./tools/screenshot.sh /tmp/frame.png 90     # custom path, 90 frames in
+```
+
+Renders one frame offscreen through Xvfb and Mesa's software rasteriser, so it
+works with no GPU and no attached display. Use it to check that a change
+actually put pixels where you meant.
 
 ## Controls
 

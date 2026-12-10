@@ -20,7 +20,9 @@ var _look_accumulator := Vector2.ZERO
 
 
 func _ready() -> void:
-	$Sun.rotation_degrees = Vector3(-35.0, 40.0, 0.0)
+	# Light from just off the camera axis, so the planet reads as a lit
+	# world rather than a thin crescent against black.
+	$Sun.rotation_degrees = Vector3(-32.0, 118.0, 0.0)
 
 	var planet_radius: float = planet.planet_radius
 	planet.abs_pos = SpacePos.new()

@@ -8,6 +8,9 @@
 [sub_resource type="Environment" id="Environment_space"]
 background_mode = 1
 background_color = Color(0, 0, 0, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.16, 0.19, 0.26, 1)
+ambient_light_energy = 0.6
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_stars"]
 shader = ExtResource("4_stars")

@@ -103,6 +103,16 @@ easy to get wrong silently: the coordinate maths and the flight model. Anything
 that cannot be seen in a screenshot but can be asserted numerically belongs
 here.
 
+### Visual verification
+
+Logic tests cannot catch inverted normals, a shader that fails to compile, or a
+black frame. `tools/screenshot.sh` renders a real frame offscreen (Xvfb plus
+Mesa's llvmpipe software rasteriser) and writes a PNG, which is how rendering
+changes get checked. Prefer it to claiming a visual change works.
+
+Note that headless mode uses a dummy renderer, so shaders are only compiled by
+the screenshot path, not by `tools/test.sh`.
+
 ## Renderer: Compatibility, not Forward+
 
 `renderer/rendering_method="gl_compatibility"` is a hard requirement, because
