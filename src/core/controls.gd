@@ -5,6 +5,11 @@ extends Node
 ## that they stay reviewable text in a diff. Hand-edited InputMap entries are
 ## serialised as opaque InputEvent resource strings that are easy to corrupt
 ## and impossible to review.
+##
+## Mouse look has two paths because pointer capture is not reliable
+## everywhere (notably WSLg, where the compositor may refuse pointer
+## constraints): captured mode when it works, and hold-right-button-to-look
+## when it does not.
 
 ## Action name -> physical key codes.
 const KEY_BINDINGS := {
@@ -28,6 +33,8 @@ const KEY_BINDINGS := {
 const MOUSE_SENSITIVITY := 0.0022
 
 var _mouse_captured := true
+var _drag_look := false
+var _mouse_delta := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -48,24 +55,47 @@ func _register_action(action: String, keys: Array) -> void:
 
 func set_mouse_captured(captured: bool) -> void:
 	_mouse_captured = captured
-	Input.mouse_mode = (
-		Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
-	)
+	if captured:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func is_mouse_captured() -> bool:
 	return _mouse_captured
 
 
+func _notification(what: int) -> void:
+	# The window system drops pointer capture when the window loses focus, and
+	# does not restore it on focus-in. Re-apply it so the mouse does not
+	# "escape" every time you alt-tab.
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and _mouse_captured:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_mouse_capture"):
 		set_mouse_captured(not _mouse_captured)
+		return
+
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_RIGHT:
+			_drag_look = button.pressed
+		elif button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+			if not _mouse_captured:
+				set_mouse_captured(true)
+		return
+
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		if _mouse_captured or _drag_look:
+			_mouse_delta += motion.relative
 
 
-## Reads the current device state into a [ShipInput] for this frame.
-## [param look_accumulator] carries mouse movement; pass a [Vector2] the
-## caller owns and resets, or leave it out to omit mouse look.
-func read_ship_input(look_accumulator: Vector2 = Vector2.ZERO) -> ShipInput:
+## Reads the current device state into a [ShipInput] for this frame, consuming
+## accumulated mouse movement.
+func read_ship_input() -> ShipInput:
 	var input := ShipInput.new()
 
 	input.thrust_forward = (
@@ -94,8 +124,9 @@ func read_ship_input(look_accumulator: Vector2 = Vector2.ZERO) -> ShipInput:
 		- Input.get_action_strength("roll_left")
 	)
 
-	input.look_yaw = -look_accumulator.x * MOUSE_SENSITIVITY
-	input.look_pitch = -look_accumulator.y * MOUSE_SENSITIVITY
+	input.look_yaw = -_mouse_delta.x * MOUSE_SENSITIVITY
+	input.look_pitch = -_mouse_delta.y * MOUSE_SENSITIVITY
+	_mouse_delta = Vector2.ZERO
 
 	input.boost = Input.get_action_strength("boost")
 	return input

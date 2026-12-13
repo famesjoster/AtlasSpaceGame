@@ -9,6 +9,9 @@ extends Node3D
 ## Starting altitude above the mean planetary radius, in metres.
 @export var start_altitude := 6000.0
 
+## How far out the planet constrains ship speed, in metres.
+@export var planet_influence_radius := 40000.0
+
 @onready var ship: ShipFlight = $Ship
 @onready var planet = $Planet
 @onready var starfield: MeshInstance3D = $Starfield
@@ -16,7 +19,8 @@ extends Node3D
 
 var frame := Frame.new()
 
-var _look_accumulator := Vector2.ZERO
+## Bodies that govern local flight rules.
+var bodies: Array[MassiveBody] = []
 
 
 func _ready() -> void:
@@ -26,6 +30,8 @@ func _ready() -> void:
 
 	var planet_radius: float = planet.planet_radius
 	planet.abs_pos = SpacePos.new()
+	bodies = [MassiveBody.new(planet.abs_pos, planet_radius, planet_influence_radius)]
+
 	ship.abs_pos = SpacePos.new(0.0, 0.0, planet_radius + start_altitude)
 	ship.velocity = Vector3.ZERO
 
@@ -33,14 +39,12 @@ func _ready() -> void:
 	_sync_transforms()
 
 
-func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Controls.is_mouse_captured():
-		_look_accumulator += event.relative
-
-
 func _physics_process(delta: float) -> void:
-	var ship_input := Controls.read_ship_input(_look_accumulator)
-	_look_accumulator = Vector2.ZERO
+	var ship_input := Controls.read_ship_input()
+
+	# The speed ceiling follows the ship, so it must be recomputed before the
+	# thrust step, not after.
+	ship.local_speed_limit = FlightRules.speed_limit(ship.abs_pos, bodies)
 
 	ship.step(delta, ship_input)
 
@@ -61,8 +65,9 @@ func _process(_delta: float) -> void:
 	if readout == null:
 		return
 	var altitude: float = ship.abs_pos.distance_to(planet.abs_pos) - planet.planet_radius
-	readout.text = "SPEED  %6.0f m/s\nALT    %6.0f m\nORIGIN %s" % [
+	readout.text = "SPEED  %6.0f / %6.0f m/s\nALT    %6.0f m\nORIGIN %s" % [
 		ship.speed(),
+		ship.base_speed_limit(),
 		altitude,
 		frame.origin.to_string(),
 	]

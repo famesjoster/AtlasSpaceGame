@@ -22,6 +22,16 @@ mkdir -p "$XDG_DATA_HOME"
 
 status=0
 
+# Refresh the import cache and the global class_name registry. Without this a
+# fresh clone, or any commit that adds a new `class_name`, fails with
+# "Identifier not declared in the current scope" even though the script is
+# valid - the registry is only rebuilt by an import pass.
+echo "== import =="
+if ! "$GODOT" --headless --path "$ROOT" --import >"$XDG_DATA_HOME/import.log" 2>&1; then
+	echo "warning: import pass reported a non-zero exit; see $XDG_DATA_HOME/import.log" >&2
+fi
+echo "ok"
+
 echo "== unit tests =="
 "$GODOT" --headless --path "$ROOT" res://tests/test_runner.tscn
 unit_status=$?

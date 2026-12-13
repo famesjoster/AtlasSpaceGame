@@ -61,7 +61,12 @@ actually put pixels where you meant.
 | `Q` / `E` | Roll |
 | `Shift` | Boost |
 | Mouse | Pitch / yaw (captured by default) |
-| `Esc` | Release / capture mouse |
+| Right mouse drag | Look when pointer capture is unavailable (some Wayland/WSLg setups) |
+| `Esc` | Release / capture mouse; click to recapture |
+
+Speed is capped by your surroundings, Elite-style: about 40 m/s at a planet's
+surface rising to 5000 m/s in open space. The HUD shows current speed and the
+local ceiling.
 
 ## Layout
 

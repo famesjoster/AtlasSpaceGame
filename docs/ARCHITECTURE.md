@@ -87,6 +87,29 @@ does not inherit the ship's rotation, so stars stay fixed as the ship rolls.
 
 Collision for landing and ship interiors is layered on top later, not baked in.
 
+## Speed is a function of position
+
+Relativity is out of scope. The ship is a kinematic object moving through a
+static world, so real time dilation would mean simulating relativistic physics
+for no gameplay benefit, and faking it with a clock multiplier would break the
+determinism the test suite depends on.
+
+Instead, following Elite Dangerous: **the speed ceiling is determined by where
+you are.** `FlightRules.speed_limit()` walks the nearby `MassiveBody`s and
+returns the most restrictive ceiling, interpolating from `SURFACE_SPEED`
+(40 m/s) at a body's surface up to `OPEN_SPACE_SPEED` (5000 m/s) at the edge of
+its influence radius. A `smoothstep` keeps the gradient zero at both ends, so
+there is no jolt when crossing the influence boundary or touching down.
+
+The world recomputes the ceiling every tick and hands it to
+`ShipFlight.local_speed_limit` **before** the thrust step, so the cap always
+reflects the ship's current position. Excess speed is bled off through
+`overspeed_decay` rather than clamped, so decelerating from cruise to approach
+speed takes a couple of seconds instead of one frame.
+
+This is one testable rule with no special cases, and it leaves room for an
+explicit jump drive later instead of pretending the ship exceeds light speed.
+
 ## Determinism
 
 Everything procedural is derived from an explicit seed, and the same seed must
@@ -129,9 +152,10 @@ geometry, no post-processing stack.
 3. **Planet diversity** — the parameters that make worlds interesting.
 4. **Life and cities** — flora, fauna, settlements.
 
-Current state: step 1 scaffolding. The ship flies, the planet is procedurally
-generated, the frame maths is tested and wired up. Not yet: collision, landing,
-on-foot player, multiple bodies, LOD.
+Current state: step 1 scaffolding. The ship flies under position-dependent
+speed rules, the planet is procedurally generated, and the frame maths is
+tested and wired up. Not yet: collision, landing, on-foot player, multiple
+bodies, LOD.
 
 ## Deliberately deferred
 
@@ -140,5 +164,7 @@ on-foot player, multiple bodies, LOD.
   step 2.
 - **Seamless orbit → surface transition.** Needs the LOD system first.
 - **Ship interior.** Needs player reparenting into ship-local space.
-- **Real-time speeds above ~0.01c.** Velocity is `Vector3` (float32); relativistic
-  and FTL travel will need their own representation.
+- **Crossing deep space faster than the flight ceiling.** An explicit jump
+  drive is the intended answer, not relativistic velocity. Velocity is
+  `Vector3` (float32), so any "true" high-speed travel will need its own
+  representation regardless.

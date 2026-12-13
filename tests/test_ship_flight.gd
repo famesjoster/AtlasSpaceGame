@@ -18,6 +18,7 @@ func run() -> void:
 	_test_pitch_up_raises_the_nose()
 	_test_damping_bleeds_velocity()
 	_test_boost_release_bleeds_gradually()
+	_test_local_speed_limit_overrides_default()
 	_test_look_is_absolute_not_a_rate()
 	_test_zero_delta_is_safe()
 	for ship in _spawned:
@@ -154,6 +155,29 @@ func _test_boost_release_bleeds_gradually() -> void:
 	assert_true(
 		ship.speed() <= ship.max_speed + 0.01,
 		"speed eventually returns to the cruise cap"
+	)
+
+
+func _test_local_speed_limit_overrides_default() -> void:
+	# Near a planet, FlightRules sets a ceiling below max_speed; near a star
+	# in open space it can set one far above it.
+	var slow := _ship()
+	slow.local_speed_limit = 100.0
+	var input := ShipInput.new()
+	input.thrust_forward = 1.0
+	_step_for(slow, input, 20.0)
+	assert_true(slow.speed() <= 100.01, "local limit caps speed below max_speed")
+	assert_almost_eq(slow.speed(), 100.0, 0.5, "and is reached")
+
+	var fast := _ship()
+	fast.local_speed_limit = 4000.0
+	_step_for(fast, input, 60.0)
+	assert_true(fast.speed() > fast.max_speed, "a raised local limit exceeds max_speed")
+
+	var fallback := _ship()
+	fallback.local_speed_limit = 0.0
+	assert_almost_eq(
+		fallback.base_speed_limit(), fallback.max_speed, 1e-6, "zero means no local constraint"
 	)
 
 

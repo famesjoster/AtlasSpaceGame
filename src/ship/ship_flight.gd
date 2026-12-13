@@ -36,6 +36,11 @@ var abs_pos: SpacePos = SpacePos.new()
 ## Velocity in m/s, in world axes.
 var velocity: Vector3 = Vector3.ZERO
 
+## Speed ceiling imposed by nearby bodies, in m/s, set by the world each tick
+## from [FlightRules]. Zero means "no local constraint", falling back to
+## [member max_speed].
+var local_speed_limit := 0.0
+
 
 func _init() -> void:
 	abs_pos = SpacePos.new()
@@ -78,7 +83,7 @@ func _apply_thrust(delta: float, input: ShipInput) -> void:
 	elif linear_damping > 0.0:
 		velocity = velocity.lerp(Vector3.ZERO, clampf(linear_damping * delta, 0.0, 1.0))
 
-	var speed_limit := max_speed * boost_factor
+	var speed_limit := base_speed_limit() * boost_factor
 	var speed := velocity.length()
 	if speed > speed_limit:
 		# Bleed excess speed off at a finite rate instead of clamping the
@@ -91,3 +96,8 @@ func _apply_thrust(delta: float, input: ShipInput) -> void:
 ## Current speed in m/s.
 func speed() -> float:
 	return velocity.length()
+
+
+## The un-boosted speed ceiling in force right now, m/s.
+func base_speed_limit() -> float:
+	return local_speed_limit if local_speed_limit > 0.0 else max_speed
