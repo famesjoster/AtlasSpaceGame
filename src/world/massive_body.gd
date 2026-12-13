@@ -20,7 +20,10 @@ var influence_radius: float
 func _init(p_abs_pos: SpacePos, p_radius: float, p_influence_radius: float) -> void:
 	abs_pos = p_abs_pos
 	radius = p_radius
-	influence_radius = maxf(p_influence_radius, p_radius)
+	# The influence radius must exceed the radius, otherwise there is no band
+	# over which the speed ceiling can taper and it would step straight from
+	# SURFACE_SPEED to OPEN_SPACE_SPEED.
+	influence_radius = maxf(p_influence_radius, p_radius * 1.01)
 
 
 ## Distance from the body's centre to [param position], in metres.

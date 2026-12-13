@@ -66,7 +66,8 @@ actually put pixels where you meant.
 
 Speed is capped by your surroundings, Elite-style: about 40 m/s at a planet's
 surface rising to 5000 m/s in open space. The HUD shows current speed and the
-local ceiling.
+local ceiling. `Shift` boosts acceleration (12x) but never the ceiling, so it
+gets you to the limit faster rather than past it.
 
 ## Layout
 

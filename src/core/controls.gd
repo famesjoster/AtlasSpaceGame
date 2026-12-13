@@ -6,10 +6,10 @@ extends Node
 ## serialised as opaque InputEvent resource strings that are easy to corrupt
 ## and impossible to review.
 ##
-## Mouse look has two paths because pointer capture is not reliable
-## everywhere (notably WSLg, where the compositor may refuse pointer
-## constraints): captured mode when it works, and hold-right-button-to-look
-## when it does not.
+## Mouse look has to survive compositors that refuse pointer constraints
+## (notably WSLg/Wayland), so motion is accepted either when the pointer is
+## captured or while the right button is held. The right-button path needs no
+## capture at all, which makes it a usable fallback rather than a nicety.
 
 ## Action name -> physical key codes.
 const KEY_BINDINGS := {
@@ -32,8 +32,10 @@ const KEY_BINDINGS := {
 ## Radians of rotation per pixel of mouse movement.
 const MOUSE_SENSITIVITY := 0.0022
 
+## Whether pointer capture is *requested*. The platform may refuse it; motion
+## is still accepted while the cursor is over the window.
 var _mouse_captured := true
-var _drag_look := false
+
 var _mouse_delta := Vector2.ZERO
 
 
@@ -55,10 +57,10 @@ func _register_action(action: String, keys: Array) -> void:
 
 func set_mouse_captured(captured: bool) -> void:
 	_mouse_captured = captured
-	if captured:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	else:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_mouse_delta = Vector2.ZERO
+	Input.mouse_mode = (
+		Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+	)
 
 
 func is_mouse_captured() -> bool:
@@ -66,10 +68,27 @@ func is_mouse_captured() -> bool:
 
 
 func _notification(what: int) -> void:
-	# The window system drops pointer capture when the window loses focus, and
-	# does not restore it on focus-in. Re-apply it so the mouse does not
-	# "escape" every time you alt-tab.
-	if what == NOTIFICATION_APPLICATION_FOCUS_IN and _mouse_captured:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if _mouse_captured:
+			_force_capture()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# Drop stale motion so the view does not lurch on refocus.
+		_mouse_delta = Vector2.ZERO
+
+
+## Re-applies pointer capture by forcing an actual mode transition.
+##
+## Assigning MOUSE_MODE_CAPTURED while the engine already believes it holds
+## capture is a no-op: the display server early-returns without touching the
+## OS-level grab. A pointer released by the window manager on focus loss would
+## therefore never be re-grabbed, which is exactly the "mouse escapes the
+## window" symptom.
+func _force_capture() -> void:
+	if not _mouse_captured:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await get_tree().process_frame
+	if _mouse_captured:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -80,16 +99,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
-		if button.button_index == MOUSE_BUTTON_RIGHT:
-			_drag_look = button.pressed
-		elif button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+		if button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+			# Clicking back into the window should re-take the pointer.
 			if not _mouse_captured:
 				set_mouse_captured(true)
 		return
 
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
-		if _mouse_captured or _drag_look:
+		# Right button is polled rather than tracked through press/release
+		# events: a release delivered while the window is unfocused would
+		# otherwise leave a stuck "holding" flag.
+		if _mouse_captured or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			_mouse_delta += motion.relative
 
 

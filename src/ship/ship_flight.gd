@@ -16,7 +16,12 @@ extends Node3D
 ## Speed cap in m/s at full input, no boost.
 @export var max_speed := 500.0
 
-## Multiplier applied to acceleration and speed cap while boosting.
+## Multiplier applied to acceleration while boosting.
+##
+## Boost deliberately does NOT raise the speed ceiling: position is the single
+## authority on top speed, so boosting gets you to that ceiling faster instead
+## of punching through it. Without this rule the position-based limit could be
+## bypassed by holding Shift, which made the HUD's reported limit a lie.
 @export var boost_multiplier := 12.0
 
 ## Peak rotation rate in rad/s at full input.
@@ -83,7 +88,7 @@ func _apply_thrust(delta: float, input: ShipInput) -> void:
 	elif linear_damping > 0.0:
 		velocity = velocity.lerp(Vector3.ZERO, clampf(linear_damping * delta, 0.0, 1.0))
 
-	var speed_limit := base_speed_limit() * boost_factor
+	var speed_limit := base_speed_limit()
 	var speed := velocity.length()
 	if speed > speed_limit:
 		# Bleed excess speed off at a finite rate instead of clamping the

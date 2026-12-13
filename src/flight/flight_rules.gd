@@ -29,27 +29,34 @@ static func speed_limit(position: SpacePos, bodies: Array) -> float:
 		var distance := body.distance_from(position)
 		if distance >= body.influence_radius:
 			continue
-		var span := body.influence_radius - body.radius
-		var t := 0.0
-		if span > 0.0:
-			t = clampf((distance - body.radius) / span, 0.0, 1.0)
-		# Smoothstep gives zero gradient at both ends, so the ceiling does not
-		# jump abruptly as you cross the influence boundary or touch down.
-		var body_limit := lerpf(SURFACE_SPEED, OPEN_SPACE_SPEED, smoothstep(0.0, 1.0, t))
-		limit = minf(limit, body_limit)
+		limit = minf(limit, _limit_for_body(body, distance))
 	return limit
 
 
-## The body most strongly constraining [param position], or null in open space.
-## Uses the same influence test as [method speed_limit].
+## The body whose limit is lowest at [param position], or null in open space.
+## This is not simply the nearest body: a close, weak body can allow more speed
+## than one further away.
 static func dominant_body(position: SpacePos, bodies: Array) -> MassiveBody:
-	var closest: MassiveBody = null
-	var closest_distance := INF
+	var best: MassiveBody = null
+	var best_limit := OPEN_SPACE_SPEED
+	var best_distance := INF
 	for body: MassiveBody in bodies:
 		var distance := body.distance_from(position)
 		if distance >= body.influence_radius:
 			continue
-		if distance < closest_distance:
-			closest = body
-			closest_distance = distance
-	return closest
+		var limit := _limit_for_body(body, distance)
+		if limit < best_limit or (is_equal_approx(limit, best_limit) and distance < best_distance):
+			best = body
+			best_limit = limit
+			best_distance = distance
+	return best
+
+
+static func _limit_for_body(body: MassiveBody, distance: float) -> float:
+	var span := body.influence_radius - body.radius
+	if span <= 0.0:
+		return SURFACE_SPEED
+	var t := clampf((distance - body.radius) / span, 0.0, 1.0)
+	# Smoothstep gives zero gradient at both ends, so the ceiling does not
+	# jump abruptly as you cross the influence boundary or touch down.
+	return lerpf(SURFACE_SPEED, OPEN_SPACE_SPEED, smoothstep(0.0, 1.0, t))

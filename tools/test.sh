@@ -27,8 +27,14 @@ status=0
 # "Identifier not declared in the current scope" even though the script is
 # valid - the registry is only rebuilt by an import pass.
 echo "== import =="
-if ! "$GODOT" --headless --path "$ROOT" --import >"$XDG_DATA_HOME/import.log" 2>&1; then
-	echo "warning: import pass reported a non-zero exit; see $XDG_DATA_HOME/import.log" >&2
+import_log="$XDG_DATA_HOME/import.log"
+"$GODOT" --headless --path "$ROOT" --import >"$import_log" 2>&1
+# The import pass exits 0 even when scripts fail to parse, so the log has to
+# be inspected. Harmless editor-settings warnings are not matched here.
+if grep -qE "Parse Error|SCRIPT ERROR|Failed to load script" "$import_log"; then
+	grep -E "Parse Error|SCRIPT ERROR|Failed to load script" "$import_log" | head -10 >&2
+	echo "RESULT: import FAILED (see $import_log)" >&2
+	exit 1
 fi
 echo "ok"
 
@@ -36,6 +42,14 @@ echo "== unit tests =="
 "$GODOT" --headless --path "$ROOT" res://tests/test_runner.tscn
 unit_status=$?
 if [ $unit_status -ne 0 ]; then
+	status=1
+fi
+
+echo
+echo "== world wiring =="
+"$GODOT" --headless --path "$ROOT" res://tests/world_wiring.tscn
+if [ $? -ne 0 ]; then
+	echo "RESULT: world wiring FAILED"
 	status=1
 fi
 

@@ -102,10 +102,21 @@ its influence radius. A `smoothstep` keeps the gradient zero at both ends, so
 there is no jolt when crossing the influence boundary or touching down.
 
 The world recomputes the ceiling every tick and hands it to
-`ShipFlight.local_speed_limit` **before** the thrust step, so the cap always
-reflects the ship's current position. Excess speed is bled off through
-`overspeed_decay` rather than clamped, so decelerating from cruise to approach
-speed takes a couple of seconds instead of one frame.
+`ShipFlight.local_speed_limit` **before** the thrust step, so the cap reflects
+the ship's position at the start of the tick. At cruise speed a tick moves the
+ship a few hundred metres, so the ceiling can lag by one tick — irrelevant
+against an influence radius measured in tens of kilometres, but it is a lag
+rather than instantaneous truth.
+
+Excess speed is bled off through `overspeed_decay` rather than clamped, so
+dropping from cruise (5000 m/s) to surface approach speed (40 m/s) takes about
+eight seconds of deceleration instead of one frame.
+
+**Boost raises acceleration, never the ceiling.** Position is the single
+authority on top speed; boost gets you to that ceiling faster (12x acceleration
+at the default setting). Allowing boost to multiply the ceiling would let a
+player bypass the position rule entirely, and would make the HUD's reported
+limit untrue.
 
 This is one testable rule with no special cases, and it leaves room for an
 explicit jump drive later instead of pretending the ship exceeds light speed.

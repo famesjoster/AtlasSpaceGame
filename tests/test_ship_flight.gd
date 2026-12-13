@@ -10,15 +10,15 @@ func run() -> void:
 	_test_idle_does_not_move()
 	_test_forward_thrust_accelerates_along_forward()
 	_test_speed_cap_holds()
-	_test_boost_raises_the_cap()
+	_test_boost_accelerates_harder_but_does_not_raise_the_cap()
 	_test_retro_thrust_reverses()
 	_test_yaw_rotates_orthonormally()
 	_test_yaw_right_turns_right()
 	_test_roll_right_banks_right()
 	_test_pitch_up_raises_the_nose()
 	_test_damping_bleeds_velocity()
-	_test_boost_release_bleeds_gradually()
 	_test_local_speed_limit_overrides_default()
+	_test_lowering_the_limit_bleeds_rather_than_clamps()
 	_test_look_is_absolute_not_a_rate()
 	_test_zero_delta_is_safe()
 	for ship in _spawned:
@@ -29,6 +29,13 @@ func _ship() -> ShipFlight:
 	var ship := ShipFlight.new()
 	_spawned.append(ship)
 	return ship
+
+
+func _thrust(boost: float = 0.0) -> ShipInput:
+	var input := ShipInput.new()
+	input.thrust_forward = 1.0
+	input.boost = boost
+	return input
 
 
 func _step_for(ship: ShipFlight, input: ShipInput, seconds: float) -> void:
@@ -47,9 +54,7 @@ func _test_idle_does_not_move() -> void:
 
 func _test_forward_thrust_accelerates_along_forward() -> void:
 	var ship := _ship()
-	var input := ShipInput.new()
-	input.thrust_forward = 1.0
-	_step_for(ship, input, 1.0)
+	_step_for(ship, _thrust(), 1.0)
 	assert_true(ship.velocity.z < -1.0, "accelerates along -Z (forward)")
 	assert_true(ship.abs_pos.z < 0.0, "absolute position advances along -Z")
 	assert_almost_eq(ship.speed(), ship.acceleration, 0.05, "one second of full thrust")
@@ -57,31 +62,36 @@ func _test_forward_thrust_accelerates_along_forward() -> void:
 
 func _test_speed_cap_holds() -> void:
 	var ship := _ship()
-	var input := ShipInput.new()
-	input.thrust_forward = 1.0
-	_step_for(ship, input, 30.0)
+	_step_for(ship, _thrust(), 30.0)
 	assert_true(ship.speed() <= ship.max_speed + 0.01, "speed stays at or below the cap")
 	assert_true(ship.speed() > ship.max_speed * 0.99, "and actually reaches the cap")
 
 
-func _test_boost_raises_the_cap() -> void:
-	var ship := _ship()
-	var input := ShipInput.new()
-	input.thrust_forward = 1.0
-	input.boost = 1.0
-	_step_for(ship, input, 30.0)
-	assert_true(ship.speed() > ship.max_speed, "boost exceeds the unboosted cap")
+func _test_boost_accelerates_harder_but_does_not_raise_the_cap() -> void:
+	# Position is the single authority on top speed: boost must not punch
+	# through the ceiling, or the HUD's reported limit would be a lie.
+	var plain := _ship()
+	var boosted := _ship()
+	_step_for(plain, _thrust(), 2.0)
+	_step_for(boosted, _thrust(1.0), 2.0)
+
+	assert_true(boosted.speed() > plain.speed() * 3.0, "boost accelerates much harder")
 	assert_true(
-		ship.speed() <= ship.max_speed * ship.boost_multiplier + 0.01,
-		"but stays within the boosted cap"
+		boosted.speed() <= boosted.max_speed + 0.01,
+		"boost does not exceed the speed ceiling"
+	)
+
+	# Holding boost for a long time must not drift above the ceiling either.
+	_step_for(boosted, _thrust(1.0), 30.0)
+	assert_true(
+		boosted.speed() <= boosted.max_speed + 0.01,
+		"sustained boost still respects the ceiling"
 	)
 
 
 func _test_retro_thrust_reverses() -> void:
 	var ship := _ship()
-	var forward := ShipInput.new()
-	forward.thrust_forward = 1.0
-	_step_for(ship, forward, 2.0)
+	_step_for(ship, _thrust(), 2.0)
 	var speed_before := ship.velocity.length()
 	var retro := ShipInput.new()
 	retro.thrust_forward = -1.0
@@ -135,50 +145,41 @@ func _test_damping_bleeds_velocity() -> void:
 	assert_true(ship.speed() > 1.0, "damping does not stop the ship instantly")
 
 
-func _test_boost_release_bleeds_gradually() -> void:
-	var ship := _ship()
-	var boosting := ShipInput.new()
-	boosting.thrust_forward = 1.0
-	boosting.boost = 1.0
-	_step_for(ship, boosting, 30.0)
-	var boosted_speed := ship.speed()
-	assert_true(boosted_speed > ship.max_speed * 2.0, "reaches well past cruise speed")
-
-	# One tick after release the ship must not snap back to the cruise cap.
-	ship.step(TICK, ShipInput.new())
-	assert_true(
-		ship.speed() > ship.max_speed,
-		"excess speed is bled off over time, not clamped in one tick"
-	)
-
-	_step_for(ship, ShipInput.new(), 40.0)
-	assert_true(
-		ship.speed() <= ship.max_speed + 0.01,
-		"speed eventually returns to the cruise cap"
-	)
-
-
 func _test_local_speed_limit_overrides_default() -> void:
-	# Near a planet, FlightRules sets a ceiling below max_speed; near a star
-	# in open space it can set one far above it.
 	var slow := _ship()
 	slow.local_speed_limit = 100.0
-	var input := ShipInput.new()
-	input.thrust_forward = 1.0
-	_step_for(slow, input, 20.0)
+	_step_for(slow, _thrust(), 20.0)
 	assert_true(slow.speed() <= 100.01, "local limit caps speed below max_speed")
 	assert_almost_eq(slow.speed(), 100.0, 0.5, "and is reached")
 
 	var fast := _ship()
 	fast.local_speed_limit = 4000.0
-	_step_for(fast, input, 60.0)
+	_step_for(fast, _thrust(1.0), 30.0)
 	assert_true(fast.speed() > fast.max_speed, "a raised local limit exceeds max_speed")
+	assert_almost_eq(fast.speed(), 4000.0, 1.0, "and the raised limit is actually reached")
 
 	var fallback := _ship()
 	fallback.local_speed_limit = 0.0
 	assert_almost_eq(
 		fallback.base_speed_limit(), fallback.max_speed, 1e-6, "zero means no local constraint"
 	)
+
+
+func _test_lowering_the_limit_bleeds_rather_than_clamps() -> void:
+	# Approaching a planet lowers the ceiling from cruise to approach speed.
+	# That must decelerate the ship over time, not teleport it down.
+	var ship := _ship()
+	ship.local_speed_limit = 5000.0
+	_step_for(ship, _thrust(1.0), 30.0)
+	assert_true(ship.speed() > 4000.0, "at cruise before the ceiling drops")
+
+	ship.local_speed_limit = 40.0
+	ship.step(TICK, ShipInput.new())
+	assert_true(ship.speed() > 40.0, "does not snap to the new ceiling in one tick")
+	assert_true(ship.speed() > 4000.0, "barely slowed after a single tick")
+
+	_step_for(ship, ShipInput.new(), 20.0)
+	assert_true(ship.speed() <= 40.01, "eventually settles at the new ceiling")
 
 
 func _test_look_is_absolute_not_a_rate() -> void:
@@ -202,7 +203,5 @@ func _test_look_is_absolute_not_a_rate() -> void:
 
 func _test_zero_delta_is_safe() -> void:
 	var ship := _ship()
-	var input := ShipInput.new()
-	input.thrust_forward = 1.0
-	ship.step(0.0, input)
+	ship.step(0.0, _thrust())
 	assert_almost_eq(ship.velocity.length(), 0.0, 1e-9, "zero delta produces no velocity")
