@@ -13,6 +13,7 @@ const DEFAULT_FRAMES := 30
 var _frames_waited := 0
 var _frames_target := DEFAULT_FRAMES
 var _output_path := "user://screenshot.png"
+var _land := false
 
 
 func _ready() -> void:
@@ -21,7 +22,48 @@ func _ready() -> void:
 			_output_path = argument.trim_prefix("--out=")
 		elif argument.begins_with("--frames="):
 			_frames_target = maxi(int(argument.trim_prefix("--frames=")), 1)
-	add_child(WORLD_SCENE.instantiate())
+		elif argument == "--land":
+			_land = true
+
+	var world := WORLD_SCENE.instantiate()
+	add_child(world)
+	if _land:
+		_place_on_surface(world)
+
+
+## Puts the ship on the primary's surface, oriented so the camera looks along
+## the horizon rather than into the ground. Used to check landing visually when
+## nobody is at the controls.
+##
+## Lands on the sunlit hemisphere: the sun is fixed in world space, so landing
+## at a fixed point such as the +Z pole can put the camera on the night side
+## where the ground is nearly black.
+func _place_on_surface(world: Node) -> void:
+	if world.bodies.is_empty():
+		return
+	var primary: MassiveBody = world.bodies[0]
+	var ship: ShipFlight = world.ship
+
+	# A DirectionalLight3D shines along -Z of its basis, so +Z points at it.
+	var sun: DirectionalLight3D = world.get_node("Sun")
+	var up: Vector3 = sun.global_transform.basis.z.normalized()
+
+	var surface := primary.surface_radius_towards(up)
+	ship.abs_pos = SpacePos.new(
+		primary.abs_pos.x + up.x * (surface + world.ship_radius),
+		primary.abs_pos.y + up.y * (surface + world.ship_radius),
+		primary.abs_pos.z + up.z * (surface + world.ship_radius)
+	)
+	ship.velocity = Vector3.ZERO
+
+	# Camera forward runs tangent to the surface, so the horizon is in view.
+	var forward := up.cross(Vector3.UP)
+	if forward.length() < 0.01:
+		forward = up.cross(Vector3.RIGHT)
+	forward = forward.normalized()
+	var z_axis := -forward
+	var x_axis := up.cross(z_axis).normalized()
+	ship.basis = Basis(x_axis, up, z_axis)
 
 
 func _process(_delta: float) -> void:

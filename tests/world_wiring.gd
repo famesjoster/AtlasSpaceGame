@@ -44,6 +44,8 @@ func _ready() -> void:
 				"body %d node is at %s, expected %s" % [index, actual, expected]
 			)
 
+	var spawn_limit := ship.local_speed_limit
+
 	if not bodies.is_empty():
 		var expected_limit := FlightRules.speed_limit(ship.abs_pos, bodies)
 		if ship.local_speed_limit <= 0.0:
@@ -57,9 +59,12 @@ func _ready() -> void:
 			failures.append("limit at spawn equals open-space speed; bodies not constraining")
 
 	if failures.is_empty():
+		await _check_landing(world, ship, bodies, failures)
+
+	if failures.is_empty():
 		print(
-			"world wiring: %d bodies, limit %.1f m/s at spawn"
-			% [bodies.size(), ship.local_speed_limit]
+			"world wiring: %d bodies, limit %.1f m/s at spawn, ship landed on the primary"
+			% [bodies.size(), spawn_limit]
 		)
 		print("RESULT: world wiring PASS")
 		get_tree().quit(0)
@@ -68,3 +73,44 @@ func _ready() -> void:
 			printerr("world wiring: %s" % failure)
 		print("RESULT: world wiring FAIL")
 		get_tree().quit(1)
+
+
+## Drops the ship onto the primary and checks it actually stops on the
+## surface rather than sinking through or hovering above it.
+func _check_landing(
+	world: Node, ship: ShipFlight, bodies: Array, failures: PackedStringArray
+) -> void:
+	var primary: MassiveBody = bodies[0]
+	var up := Vector3(0.0, 0.0, 1.0)
+	var start := primary.surface_radius_towards(up) + 60.0
+
+	ship.abs_pos = SpacePos.new(primary.abs_pos.x, primary.abs_pos.y, primary.abs_pos.z + start)
+	ship.velocity = Vector3(0.0, 0.0, -60.0)
+
+	for _frame in range(240):
+		await get_tree().physics_frame
+
+	if not world.grounded:
+		failures.append("ship never came to rest on the surface")
+		return
+
+	var dx := ship.abs_pos.x - primary.abs_pos.x
+	var dy := ship.abs_pos.y - primary.abs_pos.y
+	var dz := ship.abs_pos.z - primary.abs_pos.z
+	var distance := sqrt(dx * dx + dy * dy + dz * dz)
+	var direction := Vector3(dx, dy, dz) / distance
+	var expected: float = primary.surface_radius_towards(direction) + world.ship_radius
+
+	if distance < expected - 0.5:
+		failures.append(
+			"ship sank below the surface: %.2f m, expected at least %.2f m"
+				% [distance, expected]
+		)
+	if distance > expected + 1.0:
+		failures.append(
+			"ship floated above the surface: %.2f m, expected near %.2f m"
+				% [distance, expected]
+		)
+	if ship.speed() > SurfaceContact.RESTING_SPEED:
+		failures.append("ship still moving at %.2f m/s after landing" % ship.speed())
+

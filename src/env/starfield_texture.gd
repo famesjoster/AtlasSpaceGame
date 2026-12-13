@@ -17,6 +17,11 @@ const HEIGHT := 1024
 
 const STAR_COUNT := 2400
 
+## Cosine of the polar cutoff. Equirectangular mapping stretches a single
+## texel into a long streak near the poles, so the extreme caps are left
+## empty: they are about 4% of the sky and unnoticeable.
+const POLAR_LIMIT := 0.96
+
 
 ## Builds a star texture. The same [param seed_value] always produces the same
 ## image, so a system's sky is reproducible.
@@ -28,8 +33,13 @@ static func generate(seed_value: int, star_count: int = STAR_COUNT) -> ImageText
 	image.fill(Color.BLACK)
 
 	for _index in range(star_count):
-		var x := rng.randi_range(0, WIDTH - 1)
-		var y := rng.randi_range(0, HEIGHT - 1)
+		# Uniform on the sphere, not uniform in texture space: uniform UV would
+		# pile stars up at the poles.
+		var z := rng.randf_range(-POLAR_LIMIT, POLAR_LIMIT)
+		var azimuth := rng.randf_range(0.0, TAU)
+		var ring := sqrt(maxf(0.0, 1.0 - z * z))
+		var x := int((azimuth / TAU) * WIDTH) % WIDTH
+		var y := int((acos(z) / PI) * (HEIGHT - 1))
 		var magnitude := rng.randf_range(0.25, 1.0)
 		# Slight colour variation: most stars cool blue-white, a minority warm.
 		var tint := Color(0.82, 0.90, 1.0).lerp(Color(1.0, 0.94, 0.84), rng.randf() * rng.randf())

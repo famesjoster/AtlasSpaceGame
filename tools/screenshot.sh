@@ -3,6 +3,7 @@
 #
 #   ./tools/screenshot.sh                      -> screenshots/game.png
 #   ./tools/screenshot.sh /tmp/frame.png 90    -> custom path, 90 frames in
+#   ./tools/screenshot.sh /tmp/landed.png 60 --land  -> ship on the surface
 #
 # Uses Xvfb + Mesa's software rasteriser, so it works over SSH/CI with no GPU.
 set -euo pipefail
@@ -11,6 +12,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT="${GODOT:-godot}"
 OUT="${1:-$ROOT/screenshots/game.png}"
 FRAMES="${2:-45}"
+LAND=""
+if [ "${3:-}" = "--land" ]; then
+	LAND="--land"
+fi
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "error: Godot binary not found (set GODOT=/path/to/godot)" >&2
@@ -36,4 +41,4 @@ exec xvfb-run -a -s "-screen 0 1280x720x24" \
 	--rendering-driver opengl3 \
 	--resolution 1280x720 \
 	res://tools/screenshot.tscn \
-	-- "--out=$OUT" "--frames=$FRAMES"
+	-- "--out=$OUT" "--frames=$FRAMES" $LAND

@@ -3,6 +3,9 @@ extends MeshInstance3D
 ##
 ## The node's position is owned by the world controller, which localises
 ## [member abs_pos] through the current [Frame] every physics tick.
+##
+## [member terrain] is both the mesh source and the collision surface. It is
+## built once in [method _ready] so that rendering and landing agree exactly.
 
 @export var planet_radius := 3000.0
 @export var planet_seed := 1234
@@ -13,10 +16,18 @@ extends MeshInstance3D
 ## Absolute position of the planet centre in world coordinates.
 var abs_pos: SpacePos = SpacePos.new()
 
+## The planet's shape. Shared with the world's [MassiveBody] for collision.
+var terrain: PlanetTerrain
+
 
 func _ready() -> void:
+	_rebuild_terrain()
 	_apply_material()
 	rebuild()
+
+
+func _rebuild_terrain() -> void:
+	terrain = PlanetTerrain.new(planet_seed, planet_radius, displacement)
 
 
 func _apply_material() -> void:
@@ -30,9 +41,16 @@ func _apply_material() -> void:
 ## Regenerates the mesh from the current parameters. Cheap enough to call
 ## while tuning the seed in the inspector.
 func rebuild() -> void:
-	mesh = PlanetGen.build_mesh(
-		planet_radius, planet_seed, segments, rings, displacement
-	)
+	if terrain == null:
+		_rebuild_terrain()
+	mesh = PlanetGen.build_mesh(terrain, segments, rings)
+
+
+## Radius of the visible surface along a direction from the centre.
+func surface_radius_towards(direction: Vector3) -> float:
+	if terrain == null:
+		return planet_radius
+	return terrain.surface_radius_at(direction)
 
 
 ## Altitude of a point above the mean planetary radius.

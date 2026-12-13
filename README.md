@@ -6,11 +6,14 @@ from a seed. Low-poly for now.
 
 ## Status
 
-Early scaffold. The ship flies in a real coordinate system, a procedural planet
-exists, and the floating-origin maths is tested. No collision, landing, or
-on-foot player yet — see the roadmap in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+A multi-body star system is simulated in a real coordinate system with
+position-dependent speed limits, and the ship can be flown down and landed on
+any body's procedural surface. No on-foot player or ship interior yet — see
+the roadmap in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-![First rendered frame: a low-poly procedural planet with the ship's HUD](docs/first-frame.png)
+![Approaching a procedural planet](docs/first-frame.png)
+
+![Landed on the surface, horizon and starfield](docs/landed.png)
 
 ## Requirements
 
@@ -48,7 +51,12 @@ Runs headless and exits non-zero on failure.
 
 Renders one frame offscreen through Xvfb and Mesa's software rasteriser, so it
 works with no GPU and no attached display. Use it to check that a change
-actually put pixels where you meant.
+actually put pixels where you meant. Add `--land` to place the ship on the
+primary's sunlit surface first:
+
+```bash
+./tools/screenshot.sh /tmp/landed.png 60 --land
+```
 
 ## Controls
 
@@ -74,8 +82,9 @@ gets you to the limit faster rather than past it.
 ```
 src/core/     coordinates, frames, input
 src/ship/     flight model
-src/planet/   procedural planet generation
-src/world/    simulation owner, main scene
+src/planet/   procedural planet generation and terrain shape
+src/world/    star system definition, bodies, simulation owner, main scene
+src/flight/   speed rules and landing contact
 src/env/      shaders
 tests/        headless test suites
 tools/        run and test helpers

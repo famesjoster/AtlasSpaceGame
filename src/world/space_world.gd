@@ -5,13 +5,16 @@ extends Node3D
 ## The world is described by a [StarSystem], which may contain zero bodies,
 ## one, or many. Nothing here may assume a single planet: body visuals are
 ## instantiated from the system's definitions, and their absolute positions
-## live in [member bodies] so flight rules and (later) collision can consult
+## live in [member bodies] so flight rules and surface contact can consult
 ## all of them.
 
 const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 
 ## Seed for the demo system. Changing it moves the companion bodies.
 @export var system_seed := 2026
+
+## Collision radius of the ship, metres.
+@export var ship_radius := 12.0
 
 @onready var ship: ShipFlight = $Ship
 @onready var readout: Label = $HUD/Readout
@@ -26,6 +29,12 @@ var bodies: Array[MassiveBody] = []
 
 ## Visual nodes for every body, parallel to [member bodies].
 var body_nodes: Array[Node3D] = []
+
+## Body the ship is currently touching, or null when flying free.
+var touching_body: MassiveBody = null
+
+## True when touching and slow: the ship has landed.
+var grounded := false
 
 
 func _ready() -> void:
@@ -67,8 +76,13 @@ func _build_bodies() -> void:
 		node.abs_pos = definition.abs_pos
 		add_child(node)
 
+		# Share the very terrain instance the mesh was built from, so landing
+		# uses exactly the surface that is drawn.
+		var body := definition.to_massive_body()
+		body.terrain = node.terrain
+
 		body_nodes.append(node)
-		bodies.append(definition.to_massive_body())
+		bodies.append(body)
 
 
 func _physics_process(delta: float) -> void:
@@ -79,6 +93,9 @@ func _physics_process(delta: float) -> void:
 	ship.local_speed_limit = FlightRules.speed_limit(ship.abs_pos, bodies)
 
 	ship.step(delta, ship_input)
+
+	touching_body = SurfaceContact.resolve(ship, bodies, ship_radius, delta)
+	grounded = SurfaceContact.is_resting(ship, touching_body)
 
 	if frame.should_rebase(ship.abs_pos):
 		frame.rebase_to(ship.abs_pos)
@@ -104,6 +121,14 @@ func _process(_delta: float) -> void:
 		]
 	else:
 		status += "\nNEAR   deep space"
+
+	if grounded:
+		status += "\nSTATE  LANDED"
+	elif touching_body != null:
+		status += "\nSTATE  SURFACE CONTACT"
+	else:
+		status += "\nSTATE  FLIGHT"
+
 	status += "\nORIGIN %s" % frame.origin.to_string()
 	readout.text = status
 

@@ -19,7 +19,7 @@ func run() -> void:
 
 
 func _mesh_arrays() -> Array:
-	var mesh := PlanetGen.build_mesh(RADIUS, 55, 12, 6, DISPLACEMENT)
+	var mesh := PlanetGen.build_mesh(PlanetTerrain.new(55, RADIUS, DISPLACEMENT), 12, 6)
 	return mesh.surface_get_arrays(0)
 
 

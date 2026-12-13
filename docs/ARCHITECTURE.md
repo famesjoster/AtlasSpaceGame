@@ -87,12 +87,14 @@ primary body must handle its absence.
 | `src/ship/ship_input.gd` | Plain data: one frame of pilot input |
 | `src/ship/ship_flight.gd` | Kinematic 6DOF flight model |
 | `src/planet/planet_gen.gd` | Deterministic procedural planet mesh |
+| `src/planet/planet_terrain.gd` | A planet's shape: one noise source for mesh and collision |
 | `src/planet/planet.gd` | Planet node, owns its absolute position |
 | `src/world/star_system.gd` | A system: its bodies and spawn point |
 | `src/world/celestial_body_def.gd` | One body's definition (name, radius, position) |
 | `src/world/massive_body.gd` | Runtime handle used by flight rules |
 | `src/world/space_world.gd` | Simulation owner: builds bodies, steps ship, rebases frame |
 | `src/flight/flight_rules.gd` | Position-dependent speed ceiling |
+| `src/flight/surface_contact.gd` | Landing: penetration, absorption, friction |
 | `src/env/starfield_texture.gd` | Generated star panorama (environment sky) |
 
 ## Why the flight model is kinematic
@@ -170,6 +172,34 @@ changes get checked. Prefer it to claiming a visual change works.
 Note that headless mode uses a dummy renderer, so shaders are only compiled by
 the screenshot path, not by `tools/test.sh`.
 
+## Landing is a geometry query, not physics
+
+The ship is kinematic and lives outside Godot's physics server, so it has no
+collision shape. Landing is an explicit query in `SurfaceContact.resolve()`:
+for each body, compare the ship's distance from the centre against
+
+    terrain.surface_radius_at(up) + ship_radius
+
+where `up` points from the body's centre to the ship. On penetration the ship
+is pushed back along `up`, the inward component of velocity is removed, and
+ground friction damps what tangential motion remains.
+
+The critical detail is that `MassiveBody.terrain` is the *same instance* the
+visual mesh was built from. If collision had its own noise, the ship would
+rest visibly above or below the ground; `test_planet_gen` asserts that mesh
+vertices and `surface_radius_at()` agree, which catches that class of mistake.
+
+Two details that are easy to get wrong:
+
+- **Contact tolerance.** Once pushed exactly onto the surface, the next tick
+  shows zero penetration, so a strict test would report "in flight" on
+  alternate frames and the landed state would flicker. Contact therefore
+  extends `CONTACT_TOLERANCE` beyond the surface.
+- **Tunnelling is unchecked.** No swept test is done, because the speed
+  ceiling near a body is low enough that per-tick motion is under a metre.
+  That assumption breaks if the ceiling is ever raised or a body made tiny;
+  if it does, add a segment-vs-sphere sweep rather than lowering the tick rate.
+
 ## Renderer: Compatibility, not Forward+
 
 `renderer/rendering_method="gl_compatibility"` is a hard requirement, because
@@ -185,10 +215,10 @@ geometry, no post-processing stack.
 3. **Planet diversity** — the parameters that make worlds interesting.
 4. **Life and cities** — flora, fauna, settlements.
 
-Current state: step 1 scaffolding. The ship flies under position-dependent
-speed rules, the planet is procedurally generated, and the frame maths is
-tested and wired up. Not yet: collision, landing, on-foot player, multiple
-bodies, LOD.
+Current state: the vertical slice's first half. A multi-body star system is
+simulated under position-dependent speed rules, and the ship can be flown down
+onto any body and rest on its surface. Not yet: on-foot player, ship interior,
+terrain LOD.
 
 ## Deliberately deferred
 

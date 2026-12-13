@@ -19,6 +19,11 @@ var influence_radius: float
 ## Human-readable name, for the HUD. May be empty.
 var display_name: String
 
+## The body's actual shape, shared with its visual mesh so that the surface
+## the player sees is the surface they land on. When null, the body is
+## treated as a smooth sphere of [member radius].
+var terrain: PlanetTerrain
+
 
 func _init(
 	p_abs_pos: SpacePos,
@@ -43,3 +48,11 @@ func distance_from(position: SpacePos) -> float:
 ## Height above the mean surface of [param position], in metres.
 func altitude_of(position: SpacePos) -> float:
 	return distance_from(position) - radius
+
+
+## Radius of the actual surface along [param direction] from the centre.
+## Falls back to the mean radius for bodies with no terrain.
+func surface_radius_towards(direction: Vector3) -> float:
+	if terrain != null:
+		return terrain.surface_radius_at(direction)
+	return radius
