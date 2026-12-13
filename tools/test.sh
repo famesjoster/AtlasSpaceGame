@@ -28,7 +28,7 @@ status=0
 # valid - the registry is only rebuilt by an import pass.
 echo "== import =="
 import_log="$XDG_DATA_HOME/import.log"
-"$GODOT" --headless --path "$ROOT" --import >"$import_log" 2>&1
+timeout 180 "$GODOT" --headless --path "$ROOT" --import >"$import_log" 2>&1
 # The import pass exits 0 even when scripts fail to parse, so the log has to
 # be inspected. Harmless editor-settings warnings are not matched here.
 if grep -qE "Parse Error|SCRIPT ERROR|Failed to load script" "$import_log"; then
@@ -39,7 +39,7 @@ fi
 echo "ok"
 
 echo "== unit tests =="
-"$GODOT" --headless --path "$ROOT" res://tests/test_runner.tscn
+timeout 180 "$GODOT" --headless --path "$ROOT" res://tests/test_runner.tscn
 unit_status=$?
 if [ $unit_status -ne 0 ]; then
 	status=1
@@ -47,7 +47,7 @@ fi
 
 echo
 echo "== world wiring =="
-"$GODOT" --headless --path "$ROOT" res://tests/world_wiring.tscn
+timeout 180 "$GODOT" --headless --path "$ROOT" res://tests/world_wiring.tscn
 if [ $? -ne 0 ]; then
 	echo "RESULT: world wiring FAILED"
 	status=1
@@ -58,7 +58,7 @@ echo "== scene boot =="
 # The suites do not touch space_world.gd, planet.gd, controls.gd or the
 # .tscn files, so a broken node path or a parse error there would otherwise
 # only be found by a human launching the game.
-boot_log=$("$GODOT" --headless --path "$ROOT" res://src/world/space_world.tscn --quit-after 90 2>&1)
+boot_log=$(timeout 180 "$GODOT" --headless --path "$ROOT" res://src/world/space_world.tscn --quit-after 90 2>&1)
 boot_status=$?
 if echo "$boot_log" | grep -qE "SCRIPT ERROR|Parse Error|Failed to load|Invalid (call|assignment)|Nonexistent function"; then
 	echo "$boot_log" | grep -E "SCRIPT ERROR|Parse Error|Failed to load|Invalid (call|assignment)|Nonexistent function" | head -10

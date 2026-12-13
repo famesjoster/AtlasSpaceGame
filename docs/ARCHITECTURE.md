@@ -47,9 +47,27 @@ at the origin.
 2. rebase the frame if the ship has drifted past the threshold,
 3. write every node transform through `localize()`.
 
-The starfield is a sibling of the ship, not a child of the camera: it copies
-the ship's local position each tick so it always surrounds the camera, but it
-does not inherit the ship's rotation, so stars stay fixed as the ship rolls.
+The starfield is an environment sky, not geometry. It used to be a 25 km
+inverted sphere mesh centred on the camera, which worked until bodies were
+placed at similar distances: with a 0.5 m near plane and a 60 km far plane,
+depth precision at 25 km is poor enough that a distant planet z-fought the
+sphere and rendered as a thin ring. A generated panorama texture used as the
+`Sky` is drawn as the background and cannot interact with scene depth.
+
+A sky *shader* would be tidier than a baked texture, but the Compatibility
+renderer does not provide `EYE_DIRECTION` in sky shaders, so the view
+direction cannot be recovered there. `StarfieldTexture` bakes the stars into
+an equirectangular image instead, deterministically from the system seed.
+
+### The world is a system, not a planet
+
+`SpaceWorld` never refers to "the planet". It holds a `StarSystem`, which owns
+zero or more `CelestialBodyDef`s, and instantiates one visual node per body.
+`bodies` (runtime `MassiveBody` handles, consulted by the flight rules and
+later by collision) and `body_nodes` (visuals) are parallel arrays.
+
+A system with no bodies is legal and means deep space. Anything that assumes a
+primary body must handle its absence.
 
 ### Rules for new code
 
@@ -70,8 +88,12 @@ does not inherit the ship's rotation, so stars stay fixed as the ship rolls.
 | `src/ship/ship_flight.gd` | Kinematic 6DOF flight model |
 | `src/planet/planet_gen.gd` | Deterministic procedural planet mesh |
 | `src/planet/planet.gd` | Planet node, owns its absolute position |
-| `src/world/space_world.gd` | Simulation owner: steps ship, rebases frame, syncs transforms |
-| `src/env/starfield.gdshader` | Procedural star background |
+| `src/world/star_system.gd` | A system: its bodies and spawn point |
+| `src/world/celestial_body_def.gd` | One body's definition (name, radius, position) |
+| `src/world/massive_body.gd` | Runtime handle used by flight rules |
+| `src/world/space_world.gd` | Simulation owner: builds bodies, steps ship, rebases frame |
+| `src/flight/flight_rules.gd` | Position-dependent speed ceiling |
+| `src/env/starfield_texture.gd` | Generated star panorama (environment sky) |
 
 ## Why the flight model is kinematic
 

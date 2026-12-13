@@ -2,41 +2,73 @@ extends Node3D
 ## Owner of the simulation: holds the [Frame], steps the ship, and remaps
 ## absolute positions into the current local frame once per physics tick.
 ##
-## This is the "captain's chair" of the runtime: every object that lives at
-## planetary distances carries an absolute [SpacePos] and is given a node
-## transform here, each tick, relative to a floating origin.
+## The world is described by a [StarSystem], which may contain zero bodies,
+## one, or many. Nothing here may assume a single planet: body visuals are
+## instantiated from the system's definitions, and their absolute positions
+## live in [member bodies] so flight rules and (later) collision can consult
+## all of them.
 
-## Starting altitude above the mean planetary radius, in metres.
-@export var start_altitude := 6000.0
+const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 
-## How far out the planet constrains ship speed, in metres.
-@export var planet_influence_radius := 40000.0
+## Seed for the demo system. Changing it moves the companion bodies.
+@export var system_seed := 2026
 
 @onready var ship: ShipFlight = $Ship
-@onready var planet = $Planet
-@onready var starfield: MeshInstance3D = $Starfield
 @onready var readout: Label = $HUD/Readout
 
 var frame := Frame.new()
 
-## Bodies that govern local flight rules.
+## The system being simulated.
+var system: StarSystem
+
+## Runtime handles for every body, parallel to [member body_nodes].
 var bodies: Array[MassiveBody] = []
+
+## Visual nodes for every body, parallel to [member bodies].
+var body_nodes: Array[Node3D] = []
 
 
 func _ready() -> void:
-	# Light from just off the camera axis, so the planet reads as a lit
-	# world rather than a thin crescent against black.
-	$Sun.rotation_degrees = Vector3(-32.0, 118.0, 0.0)
+	# Light from just off the camera axis, so bodies read as lit worlds rather
+	# than thin crescents against black.
+	$Sun.rotation_degrees = Vector3(-26.0, 148.0, 0.0)
 
-	var planet_radius: float = planet.planet_radius
-	planet.abs_pos = SpacePos.new()
-	bodies = [MassiveBody.new(planet.abs_pos, planet_radius, planet_influence_radius)]
+	system = StarSystem.demo_system(system_seed)
+	_apply_sky()
+	_build_bodies()
 
-	ship.abs_pos = SpacePos.new(0.0, 0.0, planet_radius + start_altitude)
+	ship.abs_pos = system.spawn_position.copy()
 	ship.velocity = Vector3.ZERO
 
 	frame.rebase_to(ship.abs_pos)
 	_sync_transforms()
+
+
+## Replaces the environment's flat background with a generated star panorama.
+## Done in code because the texture depends on the system seed.
+func _apply_sky() -> void:
+	var sky := Sky.new()
+	var material := PanoramaSkyMaterial.new()
+	material.panorama = StarfieldTexture.generate(system.system_seed)
+	sky.sky_material = material
+
+	var environment: Environment = $WorldEnvironment.environment
+	environment.sky = sky
+	environment.background_mode = Environment.BG_SKY
+
+
+func _build_bodies() -> void:
+	for definition: CelestialBodyDef in system.bodies:
+		var node = PLANET_SCENE.instantiate()
+		# Set properties before adding to the tree so the planet builds its
+		# mesh from the right parameters the first time.
+		node.planet_radius = definition.radius
+		node.planet_seed = definition.body_seed
+		node.abs_pos = definition.abs_pos
+		add_child(node)
+
+		body_nodes.append(node)
+		bodies.append(definition.to_massive_body())
 
 
 func _physics_process(delta: float) -> void:
@@ -56,23 +88,26 @@ func _physics_process(delta: float) -> void:
 
 func _sync_transforms() -> void:
 	ship.position = frame.localize(ship.abs_pos)
-	planet.position = frame.localize(planet.abs_pos)
-	# The starfield always surrounds the camera; stars do not parallax.
-	starfield.position = ship.position
+	for index in range(body_nodes.size()):
+		body_nodes[index].position = frame.localize(bodies[index].abs_pos)
 
 
 func _process(_delta: float) -> void:
 	if readout == null:
 		return
-	var altitude: float = ship.abs_pos.distance_to(planet.abs_pos) - planet.planet_radius
-	readout.text = "SPEED  %6.0f / %6.0f m/s\nALT    %6.0f m\nORIGIN %s" % [
-		ship.speed(),
-		ship.base_speed_limit(),
-		altitude,
-		frame.origin.to_string(),
-	]
+
+	var nearest := nearest_body()
+	var status := "SPEED  %6.0f / %6.0f m/s" % [ship.speed(), ship.base_speed_limit()]
+	if nearest != null:
+		status += "\nNEAR   %s  %6.0f m" % [
+			nearest.display_name, nearest.altitude_of(ship.abs_pos)
+		]
+	else:
+		status += "\nNEAR   deep space"
+	status += "\nORIGIN %s" % frame.origin.to_string()
+	readout.text = status
 
 
-## Absolute distance from the planet centre to the ship, in metres.
-func ship_distance_from_planet() -> float:
-	return ship.abs_pos.distance_to(planet.abs_pos)
+## The body currently governing flight rules, or null in open space.
+func nearest_body() -> MassiveBody:
+	return FlightRules.dominant_body(ship.abs_pos, bodies)

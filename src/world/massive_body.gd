@@ -16,10 +16,19 @@ var radius: float
 ## is unconstrained by this body.
 var influence_radius: float
 
+## Human-readable name, for the HUD. May be empty.
+var display_name: String
 
-func _init(p_abs_pos: SpacePos, p_radius: float, p_influence_radius: float) -> void:
+
+func _init(
+	p_abs_pos: SpacePos,
+	p_radius: float,
+	p_influence_radius: float,
+	p_display_name: String = ""
+) -> void:
 	abs_pos = p_abs_pos
 	radius = p_radius
+	display_name = p_display_name
 	# The influence radius must exceed the radius, otherwise there is no band
 	# over which the speed ceiling can taper and it would step straight from
 	# SURFACE_SPEED to OPEN_SPACE_SPEED.

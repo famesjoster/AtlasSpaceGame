@@ -26,6 +26,11 @@ export XDG_DATA_HOME="${XDG_DATA_HOME:-$ROOT/.godot-userdata}"
 export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
 mkdir -p "$XDG_DATA_HOME"
 
+# Refresh the class_name registry before launching. A new `class_name` is
+# invisible until an import pass rebuilds the registry, which shows up as a
+# misleading "Identifier not declared in the current scope".
+timeout 180 "$GODOT" --headless --path "$ROOT" --import >/dev/null 2>&1 || true
+
 exec xvfb-run -a -s "-screen 0 1280x720x24" \
 	"$GODOT" --path "$ROOT" \
 	--rendering-driver opengl3 \
