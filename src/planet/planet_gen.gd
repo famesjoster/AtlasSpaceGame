@@ -1,101 +1,114 @@
 class_name PlanetGen
 extends RefCounted
-## Procedural low-poly planet mesh generation.
+## Procedural planet mesh generation on a cube-sphere.
 ##
-## Builds a lat/long sphere displaced by the [PlanetTerrain]'s noise, with
-## flat-shaded triangles coloured by elevation. Deliberately the simplest
-## thing that produces a believable rocky world from a seed; a cube-sphere
-## with per-patch LOD replaces it once we need to land across a real planet.
+## Six square faces, each an N x N grid of quads. Compared to a lat/long
+## sphere this gives near-uniform triangle size everywhere and no degenerate
+## triangles at the poles, and it is the structure per-patch level-of-detail
+## will subdivide next.
+
+## Subdivision levels, as quads per face edge. Each level costs 6 * N^2 * 2
+## triangles, so 8 is cheap and 32 is about 37k vertices.
+const LOD_LEVELS := [8, 12, 16, 24, 32]
+
+## Coarsest level, used far from a body.
+const MIN_RESOLUTION := 8
+
+## Finest level available from the global rebuild. Per-patch LOD will raise
+## this for terrain underfoot without rebuilding the whole planet.
+const MAX_RESOLUTION := 32
 
 
-## Builds a flat-shaded, elevation-coloured mesh for [param terrain].
-##
-## The same terrain always produces identical geometry, which is what makes
-## the whole game reproducible from a seed - and what lets collision use the
-## same function as rendering.
+## Subdivision to use at a given altitude, relative to the body's radius, so
+## the same thresholds work for a 3 km rock and a 300 km planet.
+static func resolution_for_altitude(altitude: float, planet_radius: float) -> int:
+	# Thresholds are ratios of altitude to radius so the same ladder suits a
+	# 3 km rock and a 300 km planet. They are deliberately generous: dropping
+	# to a coarse level too early is very visible, whereas the cost of one
+	# extra level is a single mesh rebuild.
+	var ratio := altitude / maxf(planet_radius, 1.0)
+	if ratio <= 0.05:
+		return 32
+	if ratio <= 0.3:
+		return 24
+	if ratio <= 2.5:
+		return 16
+	if ratio <= 10.0:
+		return 12
+	return MIN_RESOLUTION
+
+
+## Builds a flat-shaded, elevation-coloured cube-sphere mesh for [param terrain]
+## at the terrain's current resolution.
 static func build_mesh(terrain: PlanetTerrain) -> ArrayMesh:
-	# Resolution comes from the terrain, because collision interpolates across
-	# the same triangles the mesh is built from.
-	var segments := terrain.segments
-	var rings := terrain.rings
-	var radius := terrain.radius
-	var displacement := terrain.displacement
-
-	# Vertex grid, rings x segments, longitudes wrapping. The end rings are
-	# pinned to exact poles: sin(PI) is not quite zero, which would otherwise
-	# leave a tiny ring at the south pole and emit sliver triangles there.
-	var grid: Array = []
-	for r in range(rings + 1):
-		var polar := PI * float(r) / float(rings)
-		var at_pole := r == 0 or r == rings
-		var row: Array = []
-		for s in range(segments):
-			var lon := TAU * float(s) / float(segments)
-			var dir := Vector3(
-				sin(polar) * cos(lon),
-				cos(polar),
-				sin(polar) * sin(lon),
-			).normalized()
-			if at_pole:
-				dir = Vector3(0.0, 1.0 if r == 0 else -1.0, 0.0)
-			row.append(dir * terrain.surface_radius_at(dir))
-		grid.append(row)
-
+	var resolution := terrain.resolution
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	for r in range(rings):
-		for s in range(segments):
-			var s_next := (s + 1) % segments
-			var top_left: Vector3 = grid[r][s]
-			var top_right: Vector3 = grid[r][s_next]
-			var bottom_right: Vector3 = grid[r + 1][s_next]
-			var bottom_left: Vector3 = grid[r + 1][s]
-			_add_triangle(surface, top_left, bottom_right, top_right, radius, displacement)
-			_add_triangle(surface, top_left, bottom_left, bottom_right, radius, displacement)
+	for face in range(CubeSphere.FACE_COUNT):
+		# Corner points for this face, reused by the four quads that share them.
+		var grid: Array = []
+		for j in range(resolution + 1):
+			var row: Array = []
+			for i in range(resolution + 1):
+				var dir := CubeSphere.face_uv_to_direction(
+					face,
+					CubeSphere.grid_coordinate(i, resolution),
+					CubeSphere.grid_coordinate(j, resolution)
+				)
+				row.append(dir * terrain.surface_radius_at(dir))
+			grid.append(row)
+
+		for j in range(resolution):
+			for i in range(resolution):
+				var p00: Vector3 = grid[j][i]
+				var p10: Vector3 = grid[j][i + 1]
+				var p01: Vector3 = grid[j + 1][i]
+				var p11: Vector3 = grid[j + 1][i + 1]
+				# Split along the p00-p11 diagonal: PlanetTerrain's collision
+				# query uses the same split, so the two must not diverge.
+				_emit_triangle(surface, p00, p10, p11, terrain)
+				_emit_triangle(surface, p00, p11, p01, terrain)
 
 	return surface.commit()
 
 
-static func _add_triangle(
+static func _emit_triangle(
 	surface: SurfaceTool,
 	a: Vector3,
 	b: Vector3,
 	c: Vector3,
-	radius: float,
-	displacement: float
+	terrain: PlanetTerrain
 ) -> void:
-	# Face normal, flipped so it points away from the planet centre.
-	var normal := (b - a).cross(c - a)
-	if normal.length_squared() <= 0.0:
+	var wound := (b - a).cross(c - a)
+	if wound.length_squared() <= 1e-12:
 		return
-	if normal.dot(a) < 0.0:
+
+	var centroid := (a + b + c) / 3.0
+	# Godot treats CLOCKWISE winding as front-facing. If the winding computed
+	# here is counter-clockwise seen from outside, swap two vertices to flip
+	# it, otherwise cull_back discards the near surface and the planet renders
+	# inside out.
+	if wound.dot(centroid) > 0.0:
 		var swap := b
 		b = c
 		c = swap
-		normal = -normal
-	normal = normal.normalized()
+		wound = -wound
 
-	var colour := elevation_colour(_normalised_elevation(a, radius, displacement))
-	# Godot treats CLOCKWISE winding as front-facing. The order established
-	# above is counter-clockwise seen from outside, so emit it reversed:
-	# otherwise cull_back discards the near surface and the player sees the
-	# inside of the far hemisphere, which reads as an "inside out" planet.
-	# Verified with tools/winding_probe.
-	for vertex in [a, c, b]:
+	var normal := -wound.normalized()
+	var colour := elevation_colour(_normalised_elevation(a, terrain))
+	for vertex in [a, b, c]:
 		surface.set_color(colour)
 		surface.set_normal(normal)
 		surface.add_vertex(vertex)
 
 
 ## Maps a vertex on the displaced surface to -1 (basin) .. +1 (peak).
-## Guards the flat-planet case: a displacement of zero is legitimate and
-## would otherwise divide zero by zero and produce NaN colours.
-static func _normalised_elevation(vertex: Vector3, radius: float, displacement: float) -> float:
-	var relief := radius * displacement
+static func _normalised_elevation(vertex: Vector3, terrain: PlanetTerrain) -> float:
+	var relief := terrain.radius * terrain.displacement
 	if is_zero_approx(relief):
 		return 0.0
-	return (vertex.length() - radius) / relief
+	return (vertex.length() - terrain.radius) / relief
 
 
 ## Maps normalised elevation (-1 = basins, +1 = peaks) to a rock palette.

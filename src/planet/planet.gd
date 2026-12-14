@@ -1,17 +1,18 @@
 extends MeshInstance3D
-## A procedurally generated low-poly planet.
+## A procedurally generated cube-sphere planet.
 ##
 ## The node's position is owned by the world controller, which localises
 ## [member abs_pos] through the current [Frame] every physics tick.
 ##
 ## [member terrain] is both the mesh source and the collision surface. It is
-## built once in [method _ready] so that rendering and landing agree exactly.
+## reconfigured in place as the level of detail changes, so the world's
+## [MassiveBody] handle - which shares this instance - always collides with
+## the mesh that is actually drawn.
 
 @export var planet_radius := 3000.0
 @export var planet_seed := 1234
-@export var segments := 64
-@export var rings := 32
 @export var displacement := 0.02
+@export var noise_frequency := 1.6
 
 ## Absolute position of the planet centre in world coordinates.
 var abs_pos: SpacePos = SpacePos.new()
@@ -21,21 +22,11 @@ var terrain: PlanetTerrain
 
 
 func _ready() -> void:
-	_rebuild_terrain()
 	_apply_material()
+	terrain = PlanetTerrain.new(
+		planet_seed, planet_radius, displacement, noise_frequency, PlanetGen.MIN_RESOLUTION
+	)
 	rebuild()
-
-
-func _rebuild_terrain() -> void:
-	if terrain == null:
-		terrain = PlanetTerrain.new(
-			planet_seed, planet_radius, displacement, 1.6, segments, rings
-		)
-	else:
-		# Reconfigure in place: the world shares this instance with the body's
-		# collision handle, so replacing it would leave landing following a
-		# planet that is no longer drawn.
-		terrain.reconfigure(planet_seed, planet_radius, displacement, 1.6, segments, rings)
 
 
 func _apply_material() -> void:
@@ -46,11 +37,30 @@ func _apply_material() -> void:
 	material_override = material
 
 
-## Regenerates the mesh from the current parameters. Cheap enough to call
-## while tuning the seed in the inspector.
+## Regenerates the mesh at the terrain's current resolution.
 func rebuild() -> void:
-	_rebuild_terrain()
+	if terrain == null:
+		return
 	mesh = PlanetGen.build_mesh(terrain)
+
+
+## Selects a subdivision level for the given altitude and rebuilds if it
+## changed. Called by the world; cheap when nothing changes.
+##
+## Returns true if the mesh was rebuilt.
+func update_lod(altitude: float) -> bool:
+	if terrain == null:
+		return false
+	var wanted := PlanetGen.resolution_for_altitude(altitude, planet_radius)
+	if wanted == terrain.resolution:
+		return false
+	# Reconfigure rather than replace, so anything holding this terrain (the
+	# body's collision handle) follows the change.
+	terrain.reconfigure(
+		planet_seed, planet_radius, displacement, noise_frequency, wanted
+	)
+	rebuild()
+	return true
 
 
 ## Radius of the drawn surface along a direction from the centre.

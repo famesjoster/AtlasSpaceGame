@@ -88,6 +88,7 @@ primary body must handle its absence.
 | `src/ship/ship_flight.gd` | Kinematic 6DOF flight model |
 | `src/planet/planet_gen.gd` | Deterministic procedural planet mesh |
 | `src/planet/planet_terrain.gd` | A planet's shape: one noise source for mesh and collision |
+| `src/planet/cube_sphere.gd` | Direction <-> face/uv mapping for the cube-sphere |
 | `src/planet/planet.gd` | Planet node, owns its absolute position |
 | `src/world/star_system.gd` | A system: its bodies and spawn point |
 | `src/world/celestial_body_def.gd` | One body's definition (name, radius, position) |
@@ -175,6 +176,37 @@ changes get checked. Prefer it to claiming a visual change works.
 
 Note that headless mode uses a dummy renderer, so shaders are only compiled by
 the screenshot path, not by `tools/test.sh`.
+
+## Planets are cube-spheres
+
+Six square faces, each an N x N grid of quads, normalised onto the sphere. A
+lat/long sphere was wrong for three reasons: triangles collapse to slivers at
+the poles (which is why pole vertices had to be pinned by hand), triangle size
+varies wildly with latitude, and there is no natural unit to subdivide.
+
+`CubeSphere` owns the direction <-> (face, u, v) mapping. `PlanetTerrain` uses
+it for both the mesh and the collision query, so the two cannot disagree:
+collision maps a bearing to a face cell and intersects the ray with the same
+triangle `build_mesh()` emitted, using the same p00-p11 diagonal split.
+
+### Level of detail
+
+`PlanetGen.resolution_for_altitude()` picks a subdivision from the altitude
+*ratio* (altitude / radius), so the same ladder suits a 3 km rock and a 300 km
+planet. `Planet.update_lod()` reconfigure-and-rebuilds when the band changes.
+
+This is a global rebuild, which is honest about its limits:
+
+- Every face changes resolution at once, so there is no extra detail underfoot
+  while the rest of the planet is coarse.
+- Rebuilding at 32 subdivisions allocates ~37k vertices in GDScript, which is a
+  hitch rather than free.
+- Terrain underfoot is therefore still made of ~150 m quads, which is why the
+  ground looks flat up close.
+
+Per-patch quadtree LOD replaces the global rebuild: each face subdivides only
+where the camera needs it, patches are stitched or skirted at shared edges, and
+detail underfoot stops depending on planet size.
 
 ## Distant bodies are scaled impostors
 
@@ -307,17 +339,19 @@ geometry, no post-processing stack.
 3. **Planet diversity** — the parameters that make worlds interesting.
 4. **Life and cities** — flora, fauna, settlements.
 
-Current state: the vertical slice is complete. A multi-body star system is
-simulated under position-dependent speed rules; the ship can be flown down onto
-any body and landed; the pilot can leave the seat, walk the surface under
-radial gravity, and climb back in. Not yet: ship interior (walking around
-inside the ship), terrain LOD, procedural systems.
+Current state: the vertical slice is complete and the planets are cube-spheres
+with altitude-based level of detail. A multi-body star system is simulated under
+position-dependent speed rules; the ship can be flown down onto any body and
+landed; the pilot can leave the seat, walk the surface under radial gravity, and
+climb back in; distant bodies stay visible as scaled impostors. Not yet:
+per-patch terrain LOD, ship interior, a star or orbital layout, procedural
+systems.
 
 ## Deliberately deferred
 
-- **Terrain LOD** (cube-sphere quadtree). The current lat/long sphere is a
-  placeholder that cannot be subdivided without pole pinching. Replaced in
-  step 2.
+- **Per-patch terrain LOD.** The cube-sphere is in, but detail is chosen
+  globally by altitude, so detail underfoot is still limited by the coarsest
+  thing that has to be drawn. Per-face quadtree patches are next.
 - **Seamless orbit → surface transition.** Needs the LOD system first.
 - **Ship interior.** Needs player reparenting into ship-local space.
 - **Crossing deep space faster than the flight ceiling.** An explicit jump

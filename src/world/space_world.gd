@@ -150,10 +150,23 @@ func _physics_process(delta: float) -> void:
 		player.grounded = grounded
 		player.sync_camera()
 
+	_update_detail_levels()
+
 	if frame.should_rebase(active_position()):
 		frame.rebase_to(active_position())
 
 	_sync_transforms()
+
+
+## Rebuilds a body's mesh when the viewer crosses an altitude band. Skipped
+## for bodies currently drawn as impostors, where the mesh is not visible.
+func _update_detail_levels() -> void:
+	var viewer := active_position()
+	for index in range(bodies.size()):
+		if impostors[index].visible:
+			continue
+		var altitude := bodies[index].altitude_of(viewer)
+		body_nodes[index].update_lod(maxf(altitude, 0.0))
 
 
 func active_position() -> SpacePos:
