@@ -165,8 +165,7 @@ func _update_detail_levels() -> void:
 	for index in range(bodies.size()):
 		if impostors[index].visible:
 			continue
-		var altitude := bodies[index].altitude_of(viewer)
-		body_nodes[index].update_lod(maxf(altitude, 0.0))
+		body_nodes[index].update_lod(viewer)
 
 
 func active_position() -> SpacePos:

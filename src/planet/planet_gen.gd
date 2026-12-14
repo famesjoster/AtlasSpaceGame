@@ -1,114 +1,163 @@
 class_name PlanetGen
 extends RefCounted
-## Procedural planet mesh generation on a cube-sphere.
+## Procedural planet mesh generation from a cube-sphere quadtree.
 ##
-## Six square faces, each an N x N grid of quads. Compared to a lat/long
-## sphere this gives near-uniform triangle size everywhere and no degenerate
-## triangles at the poles, and it is the structure per-patch level-of-detail
-## will subdivide next.
+## Builds one mesh from the terrain's current patch selection: each leaf patch
+## contributes a fixed-resolution grid, plus skirts along its edges that sink
+## below the surface to hide the cracks where a coarse patch meets a fine one.
 
-## Subdivision levels, as quads per face edge. Each level costs 6 * N^2 * 2
-## triangles, so 8 is cheap and 32 is about 37k vertices.
-const LOD_LEVELS := [8, 12, 16, 24, 32]
-
-## Coarsest level, used far from a body.
-const MIN_RESOLUTION := 8
-
-## Finest level available from the global rebuild. Per-patch LOD will raise
-## this for terrain underfoot without rebuilding the whole planet.
-const MAX_RESOLUTION := 32
+## How far skirts drop below the surface, as a fraction of the patch's edge.
+const SKIRT_FRACTION := 0.08
 
 
-## Subdivision to use at a given altitude, relative to the body's radius, so
-## the same thresholds work for a 3 km rock and a 300 km planet.
-static func resolution_for_altitude(altitude: float, planet_radius: float) -> int:
-	# Thresholds are ratios of altitude to radius so the same ladder suits a
-	# 3 km rock and a 300 km planet. They are deliberately generous: dropping
-	# to a coarse level too early is very visible, whereas the cost of one
-	# extra level is a single mesh rebuild.
-	var ratio := altitude / maxf(planet_radius, 1.0)
-	if ratio <= 0.05:
-		return 32
-	if ratio <= 0.3:
-		return 24
-	if ratio <= 2.5:
-		return 16
-	if ratio <= 10.0:
-		return 12
-	return MIN_RESOLUTION
-
-
-## Builds a flat-shaded, elevation-coloured cube-sphere mesh for [param terrain]
-## at the terrain's current resolution.
+## Builds a flat-shaded, elevation-coloured mesh for the terrain's patches.
 static func build_mesh(terrain: PlanetTerrain) -> ArrayMesh:
-	var resolution := terrain.resolution
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	for face in range(CubeSphere.FACE_COUNT):
-		# Corner points for this face, reused by the four quads that share them.
-		var grid: Array = []
-		for j in range(resolution + 1):
-			var row: Array = []
-			for i in range(resolution + 1):
-				var dir := CubeSphere.face_uv_to_direction(
-					face,
-					CubeSphere.grid_coordinate(i, resolution),
-					CubeSphere.grid_coordinate(j, resolution)
-				)
-				row.append(dir * terrain.surface_radius_at(dir))
-			grid.append(row)
+	var patches := terrain.patches
+	if patches.is_empty():
+		for face in range(CubeSphere.FACE_COUNT):
+			patches.append(PlanetPatch.new(face, 0))
 
-		for j in range(resolution):
-			for i in range(resolution):
-				var p00: Vector3 = grid[j][i]
-				var p10: Vector3 = grid[j][i + 1]
-				var p01: Vector3 = grid[j + 1][i]
-				var p11: Vector3 = grid[j + 1][i + 1]
-				# Split along the p00-p11 diagonal: PlanetTerrain's collision
-				# query uses the same split, so the two must not diverge.
-				_emit_triangle(surface, p00, p10, p11, terrain)
-				_emit_triangle(surface, p00, p11, p01, terrain)
+	for patch: PlanetPatch in patches:
+		_build_patch(surface, terrain, patch, PlanetLOD.PATCH_GRID)
 
 	return surface.commit()
 
 
-static func _emit_triangle(
+static func _build_patch(
+	surface: SurfaceTool,
+	terrain: PlanetTerrain,
+	patch: PlanetPatch,
+	grid: int
+) -> void:
+	var relief := terrain.radius * terrain.displacement
+
+	var points: Array = []
+	for j in range(grid + 1):
+		var row: Array = []
+		for i in range(grid + 1):
+			row.append(terrain.patch_point(patch, i, j))
+		points.append(row)
+
+	for j in range(grid):
+		for i in range(grid):
+			var p00: Vector3 = points[j][i]
+			var p10: Vector3 = points[j][i + 1]
+			var p01: Vector3 = points[j + 1][i]
+			var p11: Vector3 = points[j + 1][i + 1]
+			# Split along the p00-p11 diagonal: PlanetTerrain's collision query
+			# uses the same split, so the two must not diverge.
+			_emit(surface, p00, p10, p11, (p00 + p10 + p11) / 3.0, terrain, relief)
+			_emit(surface, p00, p11, p01, (p00 + p11 + p01) / 3.0, terrain, relief)
+
+	_build_skirts(surface, terrain, patch, points, grid)
+
+
+## Hides the T-junction cracks between patches of different levels.
+##
+## A crack opens wherever a fine patch's edge vertices do not line up with a
+## coarse neighbour's. Rather than stitching edges - which would require every
+## patch to know its neighbours' levels - each patch drops a short vertical
+## skirt just below its border, filling in the ground behind the crack.
+static func _build_skirts(
+	surface: SurfaceTool,
+	terrain: PlanetTerrain,
+	patch: PlanetPatch,
+	points: Array,
+	grid: int
+) -> void:
+	var depth := patch.edge_length(terrain.radius) * SKIRT_FRACTION
+	var centre := patch.center_direction()
+	var shade := elevation_colour(-0.9)
+
+	var left: Array = []
+	var right: Array = []
+	var bottom: Array = []
+	var top: Array = []
+	for k in range(grid + 1):
+		left.append(points[k][0])
+		right.append(points[k][grid])
+		bottom.append(points[0][k])
+		top.append(points[grid][k])
+
+	for edge: Array in [left, right, bottom, top]:
+		_skirt_edge(surface, edge, depth, shade, centre)
+
+
+static func _skirt_edge(
+	surface: SurfaceTool,
+	edge: Array,
+	depth: float,
+	shade: Color,
+	centre: Vector3
+) -> void:
+	for step in range(edge.size() - 1):
+		var top_a: Vector3 = edge[step]
+		var top_b: Vector3 = edge[step + 1]
+		var bottom_a := _sink(top_a, depth)
+		var bottom_b := _sink(top_b, depth)
+
+		# Outward across this edge: from the patch centre towards the edge,
+		# projected into the tangent plane.
+		var midpoint := (top_a + top_b) * 0.5
+		var hint := midpoint - centre * midpoint.dot(centre)
+		if hint.length_squared() < 1e-9:
+			continue
+		hint = hint.normalized()
+
+		_emit_with_normal(surface, top_a, top_b, bottom_b, hint, shade)
+		_emit_with_normal(surface, top_a, bottom_b, bottom_a, hint, shade)
+
+
+## Pushes a surface point toward the planet's centre by [param depth] metres.
+static func _sink(point: Vector3, depth: float) -> Vector3:
+	var length := point.length()
+	if length <= depth:
+		return point
+	return point * ((length - depth) / length)
+
+
+static func _emit(
 	surface: SurfaceTool,
 	a: Vector3,
 	b: Vector3,
 	c: Vector3,
-	terrain: PlanetTerrain
+	outward: Vector3,
+	terrain: PlanetTerrain,
+	relief: float
+) -> void:
+	var elevation := 0.0
+	if not is_zero_approx(relief):
+		elevation = clampf((a.length() - terrain.radius) / relief, -1.0, 1.0)
+	_emit_with_normal(surface, a, b, c, outward, elevation_colour(elevation))
+
+
+## Emits a triangle wound clockwise as seen from [param outward], which is what
+## Godot's cull_back treats as front-facing.
+static func _emit_with_normal(
+	surface: SurfaceTool,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	outward: Vector3,
+	colour: Color
 ) -> void:
 	var wound := (b - a).cross(c - a)
 	if wound.length_squared() <= 1e-12:
 		return
-
-	var centroid := (a + b + c) / 3.0
-	# Godot treats CLOCKWISE winding as front-facing. If the winding computed
-	# here is counter-clockwise seen from outside, swap two vertices to flip
-	# it, otherwise cull_back discards the near surface and the planet renders
-	# inside out.
-	if wound.dot(centroid) > 0.0:
+	if outward.length_squared() < 1e-12:
+		return
+	var normal := outward.normalized()
+	if wound.dot(normal) > 0.0:
 		var swap := b
 		b = c
 		c = swap
-		wound = -wound
-
-	var normal := -wound.normalized()
-	var colour := elevation_colour(_normalised_elevation(a, terrain))
 	for vertex in [a, b, c]:
 		surface.set_color(colour)
 		surface.set_normal(normal)
 		surface.add_vertex(vertex)
-
-
-## Maps a vertex on the displaced surface to -1 (basin) .. +1 (peak).
-static func _normalised_elevation(vertex: Vector3, terrain: PlanetTerrain) -> float:
-	var relief := terrain.radius * terrain.displacement
-	if is_zero_approx(relief):
-		return 0.0
-	return (vertex.length() - terrain.radius) / relief
 
 
 ## Maps normalised elevation (-1 = basins, +1 = peaks) to a rock palette.

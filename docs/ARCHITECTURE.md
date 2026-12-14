@@ -89,6 +89,8 @@ primary body must handle its absence.
 | `src/planet/planet_gen.gd` | Deterministic procedural planet mesh |
 | `src/planet/planet_terrain.gd` | A planet's shape: one noise source for mesh and collision |
 | `src/planet/cube_sphere.gd` | Direction <-> face/uv mapping for the cube-sphere |
+| `src/planet/planet_patch.gd` | One quadtree patch: face, level, extents |
+| `src/planet/planet_lod.gd` | Patch selection and lookup |
 | `src/planet/planet.gd` | Planet node, owns its absolute position |
 | `src/world/star_system.gd` | A system: its bodies and spawn point |
 | `src/world/celestial_body_def.gd` | One body's definition (name, radius, position) |
@@ -189,24 +191,41 @@ it for both the mesh and the collision query, so the two cannot disagree:
 collision maps a bearing to a face cell and intersects the ray with the same
 triangle `build_mesh()` emitted, using the same p00-p11 diagonal split.
 
-### Level of detail
+### Level of detail: a quadtree per face
 
-`PlanetGen.resolution_for_altitude()` picks a subdivision from the altitude
-*ratio* (altitude / radius), so the same ladder suits a 3 km rock and a 300 km
-planet. `Planet.update_lod()` reconfigure-and-rebuilds when the band changes.
+Each face starts as one patch and splits into four while the camera is close
+enough to see the faceting. The result is a set of leaves that covers the whole
+sphere, fine under the viewer and coarse at the horizon.
 
-This is a global rebuild, which is honest about its limits:
+- `PlanetPatch` is a square in face-local (u, v), with a level and its own
+  edge length.
+- `PlanetLOD.select_patches()` refines from the six roots: split while the
+  camera is within `DETAIL_FACTOR` patch-edge-lengths of the patch centre,
+  down to `MAX_LEVEL`.
+- `PlanetLOD.patch_for()` resolves a bearing to exactly one leaf. Coordinates
+  are nudged just inside the +1 edge first, because a direction lying exactly
+  on a face seam yields a coordinate of 1.0, which half-open bounds would
+  reject, leaving a hole in collision.
+- `Planet.update_lod()` recomputes the selection when the camera has moved
+  `lod_update_distance` and rebuilds the mesh only if the selection actually
+  changed.
 
-- Every face changes resolution at once, so there is no extra detail underfoot
-  while the rest of the planet is coarse.
-- Rebuilding at 32 subdivisions allocates ~37k vertices in GDScript, which is a
-  hitch rather than free.
-- Terrain underfoot is therefore still made of ~150 m quads, which is why the
-  ground looks flat up close.
+Detail underfoot no longer depends on planet size: patches are a constant
+cost each, so what changes with radius is how many patches are needed, not how
+coarse the ground under the camera is.
 
-Per-patch quadtree LOD replaces the global rebuild: each face subdivides only
-where the camera needs it, patches are stitched or skirted at shared edges, and
-detail underfoot stops depending on planet size.
+**Cracks.** Where a fine patch meets a coarse one, the shared edge has
+T-junctions and a gap opens. Rather than stitching edges - which would require
+every patch to know its neighbours' levels - each patch drops a short skirt
+below its border (`SKIRT_FRACTION` of the patch edge) so the ground behind the
+crack is filled. Skirts are generated with an explicit outward tangent rather
+than the centroid-based winding used for surface triangles, because a vertical
+skirt's centroid gives no usable outward direction.
+
+**Noise has to match the LOD.** A single-octave noise field put one landform
+on the whole planet and nothing smaller, so the ground looked perfectly flat up
+close however fine the mesh got. Terrain now uses five fractal octaves, which
+is what gives the quadtree small-scale detail to resolve in the first place.
 
 ## Distant bodies are scaled impostors
 
@@ -349,9 +368,9 @@ systems.
 
 ## Deliberately deferred
 
-- **Per-patch terrain LOD.** The cube-sphere is in, but detail is chosen
-  globally by altitude, so detail underfoot is still limited by the coarsest
-  thing that has to be drawn. Per-face quadtree patches are next.
+- **Patch-boundary continuity beyond skirts.** Skirts hide cracks but do not
+  eliminate them geometrically, and they add ~50% to triangle count. Stitching
+  or restricted-level triangulation would be the upgrade if it ever shows.
 - **Seamless orbit → surface transition.** Needs the LOD system first.
 - **Ship interior.** Needs player reparenting into ship-local space.
 - **Crossing deep space faster than the flight ceiling.** An explicit jump

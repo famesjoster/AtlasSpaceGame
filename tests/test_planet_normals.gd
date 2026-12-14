@@ -13,7 +13,6 @@ extends TestCase
 
 const RADIUS := 1000.0
 const DISPLACEMENT := 0.05
-const SEGMENTS := 12
 
 
 func run() -> void:
@@ -23,7 +22,7 @@ func run() -> void:
 
 
 func _arrays() -> Array:
-	var terrain := PlanetTerrain.new(55, RADIUS, DISPLACEMENT, 1.6, SEGMENTS)
+	var terrain := PlanetTerrain.new(55, RADIUS, DISPLACEMENT, 1.6)
 	return PlanetGen.build_mesh(terrain).surface_get_arrays(0)
 
 

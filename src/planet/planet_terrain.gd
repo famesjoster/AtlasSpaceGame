@@ -7,23 +7,20 @@ extends RefCounted
 ## - [method surface_radius_at] is the *analytic* noise surface. Mesh vertices
 ##   are placed on it.
 ## - [method collision_radius_at] is the *drawn* surface: the flat triangles
-##   between those vertices.
+##   between those vertices, within the quadtree patch covering that bearing.
 ##
 ## Collision must use the second one. A chord between two vertices cuts inside
 ## a smooth surface, so resolving against the analytic surface leaves the ship
 ## hovering above the visible ground.
-##
-## The grid is a cube-sphere: six faces, each an [member resolution] x
-## [member resolution] grid of quads. That gives uniform triangle size and no
-## polar degeneracy, and it is the structure that per-patch LOD will subdivide.
 
 var seed_value: int
 var radius: float
 var displacement: float
 var frequency: float
 
-## Subdivisions per face edge. Higher is more detail and more triangles.
-var resolution: int
+## The quadtree leaves currently drawn. Collision resolves against these, so
+## it always matches the mesh on screen. Empty means "use root patches".
+var patches: Array[PlanetPatch] = []
 
 var _noise: FastNoiseLite
 
@@ -32,32 +29,42 @@ func _init(
 	p_seed: int = 0,
 	p_radius: float = 1000.0,
 	p_displacement: float = 0.02,
-	p_frequency: float = 1.6,
-	p_resolution: int = 24
+	p_frequency: float = 1.6
 ) -> void:
-	reconfigure(p_seed, p_radius, p_displacement, p_frequency, p_resolution)
+	reconfigure(p_seed, p_radius, p_displacement, p_frequency)
 
 
 ## Reconfigures in place. Mutating rather than replacing matters: the world
-## shares this instance with the body's collision handle, and replacing it
-## would leave collision following the old planet.
+## shares this instance with the body's collision handle.
 func reconfigure(
 	p_seed: int,
 	p_radius: float,
 	p_displacement: float = 0.02,
-	p_frequency: float = 1.6,
-	p_resolution: int = 24
+	p_frequency: float = 1.6
 ) -> void:
 	seed_value = p_seed
 	radius = p_radius
 	displacement = p_displacement
 	frequency = p_frequency
-	resolution = maxi(p_resolution, 1)
+	patches.clear()
 
 	_noise = FastNoiseLite.new()
 	_noise.seed = p_seed
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = p_frequency
+	# Fractal octaves matter for LOD: a single octave gives one landform per
+	# planet and nothing smaller, so close-up terrain looks flat no matter how
+	# fine the mesh gets. Octaves put detail at every scale, and the quadtree
+	# then resolves the small ones only where the camera can see them.
+	_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_noise.fractal_octaves = 5
+	_noise.fractal_lacunarity = 2.0
+	_noise.fractal_gain = 0.55
+
+
+## Replaces the patch set. Does not rebuild the mesh; the caller does that.
+func set_patches(new_patches: Array[PlanetPatch]) -> void:
+	patches = new_patches
 
 
 ## Radius of the smooth noise surface along [param direction]. Vertices are
@@ -73,6 +80,15 @@ func elevation_at(direction: Vector3) -> float:
 	return surface_radius_at(direction) - radius
 
 
+## The leaf patch covering a face-local coordinate, or a root patch when no
+## selection has been made yet.
+func patch_containing(face: int, coord_u: float, coord_v: float) -> PlanetPatch:
+	var patch := PlanetLOD.patch_for(patches, face, coord_u, coord_v)
+	if patch != null:
+		return patch
+	return PlanetPatch.new(face, 0)
+
+
 ## Radius of the surface that is actually drawn along [param direction]:
 ## the intersection of that bearing with the triangle covering it.
 func collision_radius_at(direction: Vector3) -> float:
@@ -82,32 +98,27 @@ func collision_radius_at(direction: Vector3) -> float:
 
 	var face_uv := CubeSphere.direction_to_face_uv(dir)
 	var face := int(face_uv.x)
-	var coord_u := face_uv.y
-	var coord_v := face_uv.z
+	var patch := patch_containing(face, face_uv.y, face_uv.z)
 
-	var cell_u := int(floor((coord_u + 1.0) * 0.5 * float(resolution)))
-	var cell_v := int(floor((coord_v + 1.0) * 0.5 * float(resolution)))
-	cell_u = clampi(cell_u, 0, resolution - 1)
-	cell_v = clampi(cell_v, 0, resolution - 1)
+	var grid := PlanetLOD.PATCH_GRID
+	var frac_u := (face_uv.y - patch.u0) / maxf(patch.u1 - patch.u0, 1e-9)
+	var frac_v := (face_uv.z - patch.v0) / maxf(patch.v1 - patch.v0, 1e-9)
 
-	var u0 := CubeSphere.grid_coordinate(cell_u, resolution)
-	var u1 := CubeSphere.grid_coordinate(cell_u + 1, resolution)
-	var v0 := CubeSphere.grid_coordinate(cell_v, resolution)
-	var v1 := CubeSphere.grid_coordinate(cell_v + 1, resolution)
+	var cell_u := clampi(int(floor(frac_u * float(grid))), 0, grid - 1)
+	var cell_v := clampi(int(floor(frac_v * float(grid))), 0, grid - 1)
+	var local_u := clampf(frac_u * float(grid) - float(cell_u), 0.0, 1.0)
+	var local_v := clampf(frac_v * float(grid) - float(cell_v), 0.0, 1.0)
 
-	var frac_u := clampf((coord_u - u0) / maxf(u1 - u0, 1e-9), 0.0, 1.0)
-	var frac_v := clampf((coord_v - v0) / maxf(v1 - v0, 1e-9), 0.0, 1.0)
-
-	var p00 := _corner_point(face, u0, v0)
-	var p10 := _corner_point(face, u1, v0)
-	var p01 := _corner_point(face, u0, v1)
-	var p11 := _corner_point(face, u1, v1)
+	var p00 := patch_point(patch, cell_u, cell_v)
+	var p10 := patch_point(patch, cell_u + 1, cell_v)
+	var p01 := patch_point(patch, cell_u, cell_v + 1)
+	var p11 := patch_point(patch, cell_u + 1, cell_v + 1)
 
 	# The quad is split along the p00-p11 diagonal, matching build_mesh().
 	var a: Vector3
 	var b: Vector3
 	var c: Vector3
-	if frac_v <= frac_u:
+	if local_v <= local_u:
 		a = p00
 		b = p10
 		c = p11
@@ -127,7 +138,7 @@ func collision_radius_at(direction: Vector3) -> float:
 	return distance
 
 
-## Position of a grid vertex on a face.
-func _corner_point(face: int, u: float, v: float) -> Vector3:
-	var dir := CubeSphere.face_uv_to_direction(face, u, v)
+## Position of grid point (i, j) of a patch.
+func patch_point(patch: PlanetPatch, i: int, j: int) -> Vector3:
+	var dir := patch.grid_direction(i, j, PlanetLOD.PATCH_GRID)
 	return dir * surface_radius_at(dir)
