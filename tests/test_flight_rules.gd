@@ -83,8 +83,19 @@ func _test_most_restrictive_body_wins_not_the_nearest() -> void:
 	var moon_only := FlightRules.speed_limit(position, [moon])
 	var both := FlightRules.speed_limit(position, [planet, moon])
 
-	assert_almost_eq(planet_only, 517.9, 3.0, "planet limit at 20 km")
-	assert_almost_eq(moon_only, 2482.5, 3.0, "moon limit at 5 km")
+	# Expected values derive from the smoothstep easing and the current speed
+	# constants, so tuning the constants does not invalidate the test.
+	var span_planet := INFLUENCE - RADIUS
+	var t_planet := (20000.0 - RADIUS) / span_planet
+	var smooth_planet := t_planet * t_planet * (3.0 - 2.0 * t_planet)
+	var expected_planet := lerpf(FlightRules.SURFACE_SPEED, FlightRules.OPEN_SPACE_SPEED, smooth_planet)
+
+	var t_moon := (5000.0 - 100.0) / (10000.0 - 100.0)
+	var smooth_moon := t_moon * t_moon * (3.0 - 2.0 * t_moon)
+	var expected_moon := lerpf(FlightRules.SURFACE_SPEED, FlightRules.OPEN_SPACE_SPEED, smooth_moon)
+
+	assert_almost_eq(planet_only, expected_planet, 3.0, "planet limit at 20 km")
+	assert_almost_eq(moon_only, expected_moon, 3.0, "moon limit at 5 km")
 	assert_true(
 		moon_only > planet_only, "the nearer body is the less restrictive one here"
 	)

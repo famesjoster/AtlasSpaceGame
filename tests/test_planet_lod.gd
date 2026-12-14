@@ -13,6 +13,7 @@ func run() -> void:
 	_test_patch_edge_length_shrinks_with_level()
 	_test_differs_detects_changes()
 	_test_deepest_levels_are_near_the_camera()
+	_test_max_level_scales_with_radius()
 
 
 func _camera_at_height(height: float) -> SpacePos:
@@ -81,10 +82,25 @@ func _test_differs_detects_changes() -> void:
 	assert_true(PlanetLOD.differs(a, c), "different heights give a different selection")
 
 
+func _test_max_level_scales_with_radius() -> void:
+	assert_true(
+		PlanetLOD.max_level_for(RADIUS * 10.0) > PlanetLOD.max_level_for(RADIUS),
+		"a bigger body needs a deeper tree for the same detail"
+	)
+	assert_true(PlanetLOD.max_level_for(1.0) >= PlanetLOD.MIN_LEVEL, "clamped at the bottom")
+	assert_true(
+		PlanetLOD.max_level_for(1.0e9) <= PlanetLOD.MAX_LEVEL_LIMIT, "clamped at the top"
+	)
+
+
 func _test_deepest_levels_are_near_the_camera() -> void:
 	var camera := _camera_at_height(5.0)
 	var leaves := PlanetLOD.select_patches(camera, SpacePos.new(), RADIUS)
 	var deepest := 0
 	for patch: PlanetPatch in leaves:
 		deepest = maxi(deepest, patch.level)
-	assert_eq(deepest, PlanetLOD.MAX_LEVEL, "the camera's patch reaches the finest level")
+	assert_eq(
+		deepest,
+		PlanetLOD.max_level_for(RADIUS),
+		"the camera's patch reaches the finest level for this radius"
+	)

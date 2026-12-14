@@ -31,9 +31,12 @@ extends Node3D
 ## vacuum, so this is a gameplay convenience, not physics.
 @export var linear_damping := 0.15
 
-## How quickly excess speed is bled off after boost ends, in m/s^2.
-## Without this the speed cap would cut velocity instantly on release.
-@export var overspeed_decay := 600.0
+## Fractional rate (per second) at which excess speed above the ceiling is
+## shed. Exponential rather than a fixed m/s^2: with a ceiling that varies from
+## 40 m/s at a surface to 50 km/s in open space, a constant deceleration would
+## either stop the ship instantly at the top of the range or take minutes to
+## slow it at the bottom.
+@export var overspeed_decay_rate := 1.5
 
 ## Gravitational acceleration at the ship, m/s^2, set by the world each tick.
 var gravity: Vector3 = Vector3.ZERO
@@ -90,6 +93,13 @@ func _apply_rotation(delta: float, input: ShipInput) -> void:
 func _apply_thrust(delta: float, input: ShipInput) -> void:
 	var boost_factor := 1.0 + input.boost * maxf(boost_multiplier - 1.0, 0.0)
 
+	# Acceleration scales with how fast the ship is currently allowed to go.
+	# A single fixed value cannot serve both 40 m/s at a surface and 50 km/s in
+	# open space: it would either take minutes to reach cruise or be violent
+	# near the ground.
+	var ceiling := base_speed_limit()
+	var accel_scale := clampf(ceiling / 500.0, 1.0, 100.0)
+
 	var thrust := (
 		-basis.z * input.thrust_forward
 		+ basis.x * input.thrust_lateral
@@ -97,18 +107,18 @@ func _apply_thrust(delta: float, input: ShipInput) -> void:
 	)
 	var thrust_length := thrust.length()
 	if thrust_length > 0.0:
-		velocity += thrust / thrust_length * acceleration * boost_factor * delta
+		velocity += thrust / thrust_length * acceleration * accel_scale * boost_factor * delta
 	elif linear_damping > 0.0:
 		velocity = velocity.lerp(Vector3.ZERO, clampf(linear_damping * delta, 0.0, 1.0))
 
 	var speed_limit := base_speed_limit()
 	var speed := velocity.length()
 	if speed > speed_limit:
-		# Bleed excess speed off at a finite rate instead of clamping the
-		# velocity outright, so releasing boost does not teleport the ship
-		# from boost speed to cruise speed in a single tick.
-		var bleed := overspeed_decay * delta
-		velocity = velocity * (maxf(speed - bleed, speed_limit) / speed)
+		# Shed excess speed at a fractional rate rather than clamping, so the
+		# ship decelerates from cruise to approach speed over a few seconds
+		# instead of teleporting.
+		var factor := exp(-overspeed_decay_rate * delta)
+		velocity = velocity * (maxf(speed * factor, speed_limit) / speed)
 
 
 ## Current speed in m/s.

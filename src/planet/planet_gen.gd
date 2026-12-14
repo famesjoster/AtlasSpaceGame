@@ -70,7 +70,10 @@ static func _build_skirts(
 ) -> void:
 	var depth := patch.edge_length(terrain.radius) * SKIRT_FRACTION
 	var centre := patch.center_direction()
-	var shade := elevation_colour(-0.9)
+	# Skirts are only meant to fill cracks, so colour them like ordinary
+	# ground. A contrasting shade makes every patch seam visible as a dark
+	# speck along the horizon.
+	var shade := elevation_colour(0.0)
 
 	var left: Array = []
 	var right: Array = []

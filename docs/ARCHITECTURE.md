@@ -128,7 +128,7 @@ determinism the test suite depends on.
 Instead, following Elite Dangerous: **the speed ceiling is determined by where
 you are.** `FlightRules.speed_limit()` walks the nearby `MassiveBody`s and
 returns the most restrictive ceiling, interpolating from `SURFACE_SPEED`
-(40 m/s) at a body's surface up to `OPEN_SPACE_SPEED` (5000 m/s) at the edge of
+(40 m/s) at a body's surface up to `OPEN_SPACE_SPEED` (50 km/s) at the edge of
 its influence radius. A `smoothstep` keeps the gradient zero at both ends, so
 there is no jolt when crossing the influence boundary or touching down.
 
@@ -139,9 +139,16 @@ ship a few hundred metres, so the ceiling can lag by one tick — irrelevant
 against an influence radius measured in tens of kilometres, but it is a lag
 rather than instantaneous truth.
 
-Excess speed is bled off through `overspeed_decay` rather than clamped, so
-dropping from cruise (5000 m/s) to surface approach speed (40 m/s) takes about
-eight seconds of deceleration instead of one frame.
+Excess speed is shed at a **fractional** rate (`overspeed_decay_rate`, 1.5/s)
+rather than a fixed m/s^2. With a ceiling spanning 40 m/s to 50 km/s, a constant
+deceleration would either stop the ship dead at the top of the range or take
+minutes to slow it at the bottom; exponential decay takes about five seconds at
+either end.
+
+Acceleration likewise scales with the current ceiling (`ceiling / 500`, clamped
+to 1..100x). One fixed value cannot serve both hovering at 40 m/s over a
+surface and crossing 250 km of open space: too slow to be useful at range, too
+violent to control up close.
 
 **Boost raises acceleration, never the ceiling.** Position is the single
 authority on top speed; boost gets you to that ceiling faster (12x acceleration
@@ -226,6 +233,18 @@ skirt's centroid gives no usable outward direction.
 on the whole planet and nothing smaller, so the ground looked perfectly flat up
 close however fine the mesh got. Terrain now uses five fractal octaves, which
 is what gives the quadtree small-scale detail to resolve in the first place.
+
+## Camera range follows altitude
+
+A fixed 60 km far plane worked while planets were 3 km rocks. On a 40 km planet
+seen from 8 km up, the horizon is 25 km away; from 100 km up it is 90 km, and
+without adjustment the terrain simply ends in mid-air.
+
+`SpaceWorld` sets near and far each tick from the nearest body's radius and the
+current altitude: `horizon = sqrt(2 * radius * altitude)`, far covers four
+horizons, and near is kept at `far / 50000` so a 24-bit depth buffer still has
+usable precision. Impostors park at `far * 0.45`, so they always sit inside the
+view and scale with it.
 
 ## Distant bodies are scaled impostors
 
@@ -368,9 +387,16 @@ systems.
 
 ## Deliberately deferred
 
-- **Patch-boundary continuity beyond skirts.** Skirts hide cracks but do not
-  eliminate them geometrically, and they add ~50% to triangle count. Stitching
-  or restricted-level triangulation would be the upgrade if it ever shows.
+- **Patch-boundary continuity beyond skirts.** Skirts hide most cracks but do
+  not eliminate them geometrically: thin dark specks still show along some
+  seams near the horizon. Skirts also add ~50% to triangle count. Stitching or
+  restricted-level triangulation is the upgrade if it becomes objectionable.
+- **The LOD rebuild is a real hitch.** `tools/lod_probe/probe.tscn` measures it:
+  ~396 patches and 228k vertices at 100 m altitude, taking ~159 ms to rebuild;
+  ~180 patches / 104k vertices / 78 ms at 8 km. Rebuilds are throttled by
+  distance (200 m) and by speed (0.75x the frame's travel), but one rebuild is
+  one freeze. The fix is per-patch meshes so only changed patches are rebuilt,
+  not a full regen.
 - **Seamless orbit → surface transition.** Needs the LOD system first.
 - **Ship interior.** Needs player reparenting into ship-local space.
 - **Crossing deep space faster than the flight ceiling.** An explicit jump

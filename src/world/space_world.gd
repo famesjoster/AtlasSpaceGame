@@ -150,6 +150,7 @@ func _physics_process(delta: float) -> void:
 		player.grounded = grounded
 		player.sync_camera()
 
+	_update_camera_range()
 	_update_detail_levels()
 
 	if frame.should_rebase(active_position()):
@@ -158,14 +159,49 @@ func _physics_process(delta: float) -> void:
 	_sync_transforms()
 
 
+## Widens the camera's far plane to cover the horizon of whatever body is
+## nearest, and parks impostors just inside it.
+##
+## A fixed 60 km far plane works on a 3 km rock. On a 40 km planet seen from
+## 8 km up the horizon is 25 km away, and from 100 km up it is 90 km - without
+## this the terrain simply ends in mid-air.
+func _update_camera_range() -> void:
+	var position := active_position()
+	var body := FlightRules.dominant_body(position, bodies)
+
+	var far := 60000.0
+	var near := 0.5
+	if body != null:
+		var altitude := maxf(body.altitude_of(position), 1.0)
+		var horizon := sqrt(2.0 * body.radius * altitude)
+		far = clampf(maxf(60000.0, horizon * 4.0), 60000.0, 4000000.0)
+		# Keep the near/far ratio around 50000:1, which a 24-bit depth buffer
+		# handles without obvious z-fighting.
+		near = clampf(far * 2.0e-5, 0.25, 200.0)
+
+	ship_camera.far = far
+	ship_camera.near = near
+	if player.camera != null:
+		player.camera.far = far
+		player.camera.near = near
+
+	impostor_distance = far * 0.45
+
+
 ## Rebuilds a body's mesh when the viewer crosses an altitude band. Skipped
 ## for bodies currently drawn as impostors, where the mesh is not visible.
 func _update_detail_levels() -> void:
 	var viewer := active_position()
+	# Faster movement means a wider rebuild interval: at cruise speed the
+	# camera crosses hundreds of metres per tick and fine detail is invisible
+	# anyway, so rebuilding every tick would freeze the game for no gain.
+	var speed := ship.speed() if piloting else player.speed()
+	var threshold := speed * 0.75
+
 	for index in range(bodies.size()):
 		if impostors[index].visible:
 			continue
-		body_nodes[index].update_lod(viewer)
+		body_nodes[index].update_lod(viewer, threshold)
 
 
 func active_position() -> SpacePos:

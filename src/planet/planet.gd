@@ -15,9 +15,10 @@ extends MeshInstance3D
 @export var noise_frequency := 12.0
 
 ## How far the camera must move before the patch selection is recomputed.
-## Recomputing every tick would be wasteful; not recomputing at all would leave
-## coarse patches under the player as they cross the surface.
-@export var lod_update_distance := 25.0
+## A rebuild of the whole planet mesh costs ~80-160 ms at low altitude, so
+## this is deliberately coarse: recomputing every few metres would rebuild
+## constantly.
+@export var lod_update_distance := 200.0
 
 ## Absolute position of the planet centre in world coordinates.
 var abs_pos: SpacePos = SpacePos.new()
@@ -53,10 +54,16 @@ func rebuild() -> void:
 
 ## Recomputes the patch selection for a camera position and rebuilds if it
 ## changed. Returns true when the mesh was rebuilt.
-func update_lod(camera_position: SpacePos) -> bool:
+##
+## [param movement_threshold] lets the caller widen the interval with speed, so
+## a fast mover does not trigger a rebuild every tick.
+func update_lod(camera_position: SpacePos, movement_threshold: float = -1.0) -> bool:
 	if terrain == null:
 		return false
-	if _lod_anchor != null and camera_position.distance_to(_lod_anchor) < lod_update_distance:
+	var threshold := lod_update_distance
+	if movement_threshold > threshold:
+		threshold = movement_threshold
+	if _lod_anchor != null and camera_position.distance_to(_lod_anchor) < threshold:
 		return false
 
 	_lod_anchor = camera_position.copy()

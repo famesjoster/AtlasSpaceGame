@@ -8,10 +8,15 @@ extends RefCounted
 ## the viewer and coarse ones elsewhere. That is what lets detail underfoot be
 ## independent of planet size.
 
-## Splitting stops here. With 8 quads per patch edge, level 6 gives quads of
-## 2 * radius / (64 * 8) metres, so about 12 m on a 3 km body and 390 m on a
-## 100 km body.
-const MAX_LEVEL := 6
+## Target edge length of the deepest patch, in metres. Deriving the maximum
+## level from the body's radius keeps the detail under the camera roughly
+## constant instead of degrading as planets get bigger.
+const TARGET_EDGE := 200.0
+
+## Bounds on the derived level, so a tiny rock is not over-subdivided and a
+## huge planet does not explode the patch count.
+const MIN_LEVEL := 4
+const MAX_LEVEL_LIMIT := 10
 
 ## Quads per patch edge. Patch cost is constant, so this trades triangle count
 ## against the number of patches rather than against detail near the camera.
@@ -26,13 +31,23 @@ const DETAIL_FACTOR := 2.5
 ##
 ## [param camera] and [param center] are absolute positions; everything else is
 ## geometry.
+## Deepest subdivision worth using for a body of [param radius]: the level at
+## which a patch edge is near [constant TARGET_EDGE].
+static func max_level_for(radius: float) -> int:
+	var span := radius * PI * 0.5
+	var level := int(ceil(log(span / TARGET_EDGE) / log(2.0)))
+	return clampi(level, MIN_LEVEL, MAX_LEVEL_LIMIT)
+
+
 static func select_patches(
 	camera: SpacePos,
 	center: SpacePos,
 	radius: float,
-	max_level: int = MAX_LEVEL,
+	max_level: int = -1,
 	detail_factor: float = DETAIL_FACTOR
 ) -> Array[PlanetPatch]:
+	if max_level < 0:
+		max_level = max_level_for(radius)
 	var leaves: Array[PlanetPatch] = []
 	for face in range(CubeSphere.FACE_COUNT):
 		_refine(PlanetPatch.new(face, 0), camera, center, radius, max_level, detail_factor, leaves)

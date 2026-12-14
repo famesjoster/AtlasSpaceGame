@@ -50,7 +50,9 @@ func _place_far(world: Node) -> void:
 	var primary: MassiveBody = world.bodies[0]
 	var ship: ShipFlight = world.ship
 	ship.abs_pos = SpacePos.new(
-		primary.abs_pos.x, primary.abs_pos.y, primary.abs_pos.z + 90000.0
+		primary.abs_pos.x,
+		primary.abs_pos.y,
+		primary.abs_pos.z + primary.radius * 6.0
 	)
 	ship.velocity = Vector3.ZERO
 	ship.basis = Basis.IDENTITY

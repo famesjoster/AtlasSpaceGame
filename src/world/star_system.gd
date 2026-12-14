@@ -31,12 +31,15 @@ static func demo_system(seed_value: int) -> StarSystem:
 	var primary := CelestialBodyDef.new()
 	primary.display_name = "Terra Nova"
 	primary.body_seed = seed_value
-	primary.radius = 3000.0
+	primary.radius = 40000.0
 	primary.abs_pos = SpacePos.new()
-	primary.influence_radius = primary.radius * 13.0
+	primary.influence_radius = primary.radius * 5.0
 	system.bodies.append(primary)
 
-	system.spawn_position = SpacePos.new(0.0, 0.0, primary.radius + 6000.0)
+	# Start well out, so the planet reads as a world you approach rather than
+	# a floor you are standing on. At 2.5 radii the disc subtends about 33
+	# degrees, roughly half the vertical field of view.
+	system.spawn_position = SpacePos.new(0.0, 0.0, primary.radius * 3.5)
 
 	# Companion placement is constrained rather than free: the azimuth band has
 	# to clear the primary's angular radius (~19.5 degrees from spawn) or the
@@ -47,17 +50,17 @@ static func demo_system(seed_value: int) -> StarSystem:
 	var companions := [
 		{
 			"name": "Sable",
-			"radius": 1200.0,
+			"radius": 8000.0,
 			"azimuth": [0.60, 0.72],
-			"distance": [15000.0, 18000.0],
-			"elevation": [800.0, 2200.0],
+			"distance": [230000.0, 300000.0],
+			"elevation": [8000.0, 24000.0],
 		},
 		{
 			"name": "Ember",
-			"radius": 600.0,
+			"radius": 3000.0,
 			"azimuth": [0.80, 0.92],
-			"distance": [12000.0, 15000.0],
-			"elevation": [-3000.0, -1200.0],
+			"distance": [150000.0, 200000.0],
+			"elevation": [-30000.0, -12000.0],
 		},
 	]
 	for index in range(companions.size()):
@@ -67,7 +70,7 @@ static func demo_system(seed_value: int) -> StarSystem:
 		body.body_seed = seed_value + (index + 1) * 1013
 		body.radius = spec["radius"]
 		body.abs_pos = _companion_position(rng, spec)
-		body.influence_radius = maxf(body.radius * 13.0, 8000.0)
+		body.influence_radius = maxf(body.radius * 5.0, 40000.0)
 		system.bodies.append(body)
 
 	return system
