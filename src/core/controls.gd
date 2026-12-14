@@ -33,6 +33,11 @@ const KEY_BINDINGS := {
 ## Radians of rotation per pixel of mouse movement.
 const MOUSE_SENSITIVITY := 0.0022
 
+## Arrow-key look is expressed in the same units as mouse movement so both go
+## through one code path: this is how many "pixels" per second a held key is
+## worth, which works out at roughly 2.5 rad/s at the sensitivity above.
+const KEY_LOOK_PIXELS_PER_SECOND := 1100.0
+
 ## Whether pointer capture is *requested*. The platform may refuse it; motion
 ## is still accepted while the cursor is over the window.
 var _mouse_captured := true
@@ -154,15 +159,27 @@ func read_ship_input() -> ShipInput:
 	return input
 
 
-## Reads movement for the player on foot: local stick axes plus mouse look.
-func read_player_input() -> Dictionary:
+## Reads movement for the player on foot: local stick axes plus look.
+##
+## Look comes from the mouse and the arrow keys. Pointer capture is not
+## reliable everywhere (WSLg, some Wayland compositors), so arrow keys are a
+## first-class way to turn and not a fallback: they are scaled to the same
+## radians-per-second the mouse produces.
+func read_player_input(delta: float) -> Dictionary:
 	var move := Vector2(
 		Input.get_action_strength("strafe_right") - Input.get_action_strength("strafe_left"),
 		Input.get_action_strength("thrust_forward") - Input.get_action_strength("thrust_back")
 	)
+
+	var key_look := Vector2(
+		Input.get_action_strength("yaw_right") - Input.get_action_strength("yaw_left"),
+		Input.get_action_strength("pitch_down") - Input.get_action_strength("pitch_up")
+	)
+	var look := _consume_mouse_delta() + key_look * KEY_LOOK_PIXELS_PER_SECOND * delta
+
 	return {
 		"move": move,
-		"look": _consume_mouse_delta(),
+		"look": look,
 		"sprint": Input.is_action_pressed("boost"),
 	}
 

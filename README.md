@@ -69,13 +69,17 @@ primary's sunlit surface first:
 | `W` / `S` | Thrust forward / retro |
 | `A` / `D` | Strafe left / right |
 | `Space` / `C` | Thrust up / down |
-| `Arrow keys` | Pitch / yaw |
+| `Arrow keys` | Pitch / yaw in flight; look around on foot |
 | `Q` / `E` | Roll |
 | `Shift` | Boost |
 | Mouse | Pitch / yaw (captured by default) |
 | Right mouse drag | Look when pointer capture is unavailable (some Wayland/WSLg setups) |
 | `Esc` | Release / capture mouse; click to recapture |
 | `F` | Leave / enter the pilot seat |
+
+The HUD lists the nearest three bodies with distance and a rough bearing
+(ahead / left / right / behind), so a body that has been culled past the draw
+distance can still be found.
 
 Speed is capped by your surroundings, Elite-style: about 40 m/s at a planet's
 surface rising to 5000 m/s in open space. The HUD shows current speed and the

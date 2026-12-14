@@ -102,7 +102,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.gravity = GravityField.acceleration_at(player.abs_pos, bodies)
 		player.up = GravityField.up_at(player.abs_pos, bodies)
-		var player_input := Controls.read_player_input()
+		var player_input := Controls.read_player_input(delta)
 		player.step(
 			delta,
 			player_input["move"],
@@ -200,8 +200,40 @@ func _process(_delta: float) -> void:
 	else:
 		status += "\nSTATE  FLIGHT"
 
+	status += _navigation_lines(position)
 	status += "\nORIGIN %s" % frame.origin.to_string()
 	readout.text = status
+
+
+## A short list of the nearest bodies with distance and rough direction, so
+## bodies that have been culled past the draw distance can still be found.
+func _navigation_lines(position: SpacePos) -> String:
+	if bodies.is_empty():
+		return "\nNAV    deep space"
+
+	var entries: Array = []
+	for body: MassiveBody in bodies:
+		entries.append({"body": body, "distance": body.distance_from(position)})
+	entries.sort_custom(func(a, b): return a["distance"] < b["distance"])
+
+	var orientation := ship.basis if piloting else player.basis
+	var forward := -orientation.z
+	var right := orientation.x
+
+	var text := "\nNAV"
+	for index in range(mini(3, entries.size())):
+		var entry: Dictionary = entries[index]
+		var body: MassiveBody = entry["body"]
+		var dx := body.abs_pos.x - position.x
+		var dy := body.abs_pos.y - position.y
+		var dz := body.abs_pos.z - position.z
+		var bearing := Navigation.horizontal_bearing(forward, right, Vector3(dx, dy, dz))
+		text += "\n  %-10s %9s  %s" % [
+			body.display_name,
+			Navigation.format_distance(entry["distance"]),
+			Navigation.describe(bearing),
+		]
+	return text
 
 
 ## The body currently governing flight rules, or null in open space.
