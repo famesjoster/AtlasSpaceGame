@@ -14,6 +14,7 @@ var _frames_waited := 0
 var _frames_target := DEFAULT_FRAMES
 var _output_path := "user://screenshot.png"
 var _land := false
+var _on_foot := false
 
 
 func _ready() -> void:
@@ -24,11 +25,16 @@ func _ready() -> void:
 			_frames_target = maxi(int(argument.trim_prefix("--frames=")), 1)
 		elif argument == "--land":
 			_land = true
+		elif argument == "--on-foot":
+			_land = true
+			_on_foot = true
 
 	var world := WORLD_SCENE.instantiate()
 	add_child(world)
 	if _land:
 		_place_on_surface(world)
+	if _on_foot:
+		world.toggle_pilot()
 
 
 ## Puts the ship on the primary's surface, oriented so the camera looks along

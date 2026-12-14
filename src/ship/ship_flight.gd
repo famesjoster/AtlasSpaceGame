@@ -35,6 +35,13 @@ extends Node3D
 ## Without this the speed cap would cut velocity instantly on release.
 @export var overspeed_decay := 600.0
 
+## Gravitational acceleration at the ship, m/s^2, set by the world each tick.
+var gravity: Vector3 = Vector3.ZERO
+
+## When true the engines hold the ship against gravity, so it flies as if
+## weightless. Elite-style flight assist: the player never has to trim it out.
+@export var gravity_assist := true
+
 ## Absolute position of the ship in world coordinates.
 var abs_pos: SpacePos = SpacePos.new()
 
@@ -59,6 +66,12 @@ func step(delta: float, input: ShipInput) -> void:
 		return
 	_apply_rotation(delta, input)
 	_apply_thrust(delta, input)
+
+	# Gravity is applied unless the assist holds the ship against it. The
+	# assist is on by default and always available, so the ship stays put while
+	# the pilot leaves the seat.
+	if not gravity_assist:
+		velocity += gravity * delta
 	abs_pos.translate(velocity * delta)
 
 

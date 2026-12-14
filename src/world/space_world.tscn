@@ -1,7 +1,8 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://src/world/space_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://src/ship/ship_flight.gd" id="2_ship"]
+[ext_resource type="PackedScene" path="res://src/player/player.tscn" id="3_player"]
 
 [sub_resource type="Environment" id="Environment_space"]
 background_mode = 1
@@ -9,6 +10,14 @@ background_color = Color(0, 0, 0, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.16, 0.19, 0.26, 1)
 ambient_light_energy = 0.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_hull"]
+size = Vector3(7, 3.5, 14)
+
+[sub_resource type="StandardMaterial3D" id="Material_hull"]
+albedo_color = Color(0.55, 0.58, 0.62, 1)
+metallic = 0.35
+roughness = 0.55
 
 [node name="SpaceWorld" type="Node3D"]
 script = ExtResource("1_world")
@@ -23,9 +32,16 @@ shadow_enabled = false
 [node name="Ship" type="Node3D" parent="."]
 script = ExtResource("2_ship")
 
+[node name="Hull" type="MeshInstance3D" parent="Ship"]
+cast_shadow = 0
+mesh = SubResource("BoxMesh_hull")
+material_override = SubResource("Material_hull")
+
 [node name="Camera3D" type="Camera3D" parent="Ship"]
 near = 0.5
 far = 60000.0
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
@@ -33,6 +49,6 @@ far = 60000.0
 offset_left = 18.0
 offset_top = 14.0
 offset_right = 460.0
-offset_bottom = 140.0
+offset_bottom = 160.0
 theme_override_colors/font_color = Color(0.72, 0.86, 1, 1)
 theme_override_font_sizes/font_size = 16

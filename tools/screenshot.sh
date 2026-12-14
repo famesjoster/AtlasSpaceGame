@@ -13,9 +13,10 @@ GODOT="${GODOT:-godot}"
 OUT="${1:-$ROOT/screenshots/game.png}"
 FRAMES="${2:-45}"
 LAND=""
-if [ "${3:-}" = "--land" ]; then
-	LAND="--land"
-fi
+case "${3:-}" in
+	--land) LAND="--land" ;;
+	--on-foot) LAND="--on-foot" ;;
+esac
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "error: Godot binary not found (set GODOT=/path/to/godot)" >&2

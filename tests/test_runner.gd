@@ -10,6 +10,8 @@ const SUITES = [
 	preload("res://tests/test_space_pos.gd"),
 	preload("res://tests/test_frame.gd"),
 	preload("res://tests/test_flight_rules.gd"),
+	preload("res://tests/test_gravity.gd"),
+	preload("res://tests/test_player.gd"),
 	preload("res://tests/test_planet_gen.gd"),
 	preload("res://tests/test_planet_normals.gd"),
 	preload("res://tests/test_starfield.gd"),

@@ -24,6 +24,9 @@ var display_name: String
 ## treated as a smooth sphere of [member radius].
 var terrain: PlanetTerrain
 
+## Gravitational acceleration at the mean surface, in m/s^2.
+var surface_gravity: float = 9.8
+
 
 func _init(
 	p_abs_pos: SpacePos,
@@ -48,6 +51,22 @@ func distance_from(position: SpacePos) -> float:
 ## Height above the mean surface of [param position], in metres.
 func altitude_of(position: SpacePos) -> float:
 	return distance_from(position) - radius
+
+
+## Gravitational acceleration at [param position], pointing toward the
+## body's centre. Inverse-square, measured against the mean radius, and zero
+## beyond the influence radius so distant bodies cannot tug the ship.
+func gravity_at(position: SpacePos) -> Vector3:
+	var dx := abs_pos.x - position.x
+	var dy := abs_pos.y - position.y
+	var dz := abs_pos.z - position.z
+	var distance := sqrt(dx * dx + dy * dy + dz * dz)
+	if distance <= 0.0 or distance >= influence_radius:
+		return Vector3.ZERO
+	var ratio := radius / distance
+	var magnitude := surface_gravity * ratio * ratio
+	var inverse := 1.0 / distance
+	return Vector3(dx * inverse, dy * inverse, dz * inverse) * magnitude
 
 
 ## Radius of the drawn surface along [param direction] from the centre.

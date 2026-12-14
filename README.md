@@ -7,13 +7,16 @@ from a seed. Low-poly for now.
 ## Status
 
 A multi-body star system is simulated in a real coordinate system with
-position-dependent speed limits, and the ship can be flown down and landed on
-any body's procedural surface. No on-foot player or ship interior yet — see
-the roadmap in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+position-dependent speed limits. The ship flies, lands on any body's
+procedural surface, and you can get out and walk around under real gravity
+(`F` to leave the seat). No ship interior yet — see the roadmap in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ![Approaching a procedural planet](docs/first-frame.png)
 
 ![Landed on the surface, horizon and starfield](docs/landed.png)
+
+![On foot on the surface](docs/on-foot.png)
 
 ## Requirements
 
@@ -56,6 +59,7 @@ primary's sunlit surface first:
 
 ```bash
 ./tools/screenshot.sh /tmp/landed.png 60 --land
+./tools/screenshot.sh /tmp/onfoot.png 120 --on-foot
 ```
 
 ## Controls
@@ -71,6 +75,7 @@ primary's sunlit surface first:
 | Mouse | Pitch / yaw (captured by default) |
 | Right mouse drag | Look when pointer capture is unavailable (some Wayland/WSLg setups) |
 | `Esc` | Release / capture mouse; click to recapture |
+| `F` | Leave / enter the pilot seat |
 
 Speed is capped by your surroundings, Elite-style: about 40 m/s at a planet's
 surface rising to 5000 m/s in open space. The HUD shows current speed and the

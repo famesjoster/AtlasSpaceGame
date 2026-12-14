@@ -1,12 +1,9 @@
 extends Node3D
-## Owner of the simulation: holds the [Frame], steps the ship, and remaps
-## absolute positions into the current local frame once per physics tick.
+## Owner of the simulation: holds the [Frame], steps the ship or the player,
+## and remaps absolute positions into the current local frame each tick.
 ##
 ## The world is described by a [StarSystem], which may contain zero bodies,
-## one, or many. Nothing here may assume a single planet: body visuals are
-## instantiated from the system's definitions, and their absolute positions
-## live in [member bodies] so flight rules and surface contact can consult
-## all of them.
+## one, or many. Nothing here may assume a single planet.
 
 const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 
@@ -17,11 +14,12 @@ const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 @export var ship_radius := 12.0
 
 @onready var ship: ShipFlight = $Ship
+@onready var player: PlayerController = $Player
+@onready var ship_camera: Camera3D = $Ship/Camera3D
 @onready var readout: Label = $HUD/Readout
 
 var frame := Frame.new()
 
-## The system being simulated.
 var system: StarSystem
 
 ## Runtime handles for every body, parallel to [member body_nodes].
@@ -30,19 +28,20 @@ var bodies: Array[MassiveBody] = []
 ## Visual nodes for every body, parallel to [member bodies].
 var body_nodes: Array[Node3D] = []
 
-## Body the ship is currently touching, or null when flying free.
+## Body the active entity is touching, or null when clear of everything.
 var touching_body: MassiveBody = null
 
-## True when touching and slow: the ship has landed.
+## True when the active entity is resting on a surface.
 var grounded := false
+
+## True while the pilot is in the seat; false when on foot.
+var piloting := true
 
 
 func _ready() -> void:
 	# A DirectionalLight3D shines along -Z of its basis, so a surface facing
 	# +Z (which is what a camera at +Z sees) is lit when the light's basis.z
-	# points at the camera. That is close to identity - the Y=148 that used to
-	# live here was back-lighting the *inside* of the far hemisphere, and was
-	# only correct while planet meshes were wound inside out.
+	# points at the camera. That is close to identity.
 	$Sun.rotation_degrees = Vector3(-20.0, 25.0, 0.0)
 
 	system = StarSystem.demo_system(system_seed)
@@ -51,13 +50,15 @@ func _ready() -> void:
 
 	ship.abs_pos = system.spawn_position.copy()
 	ship.velocity = Vector3.ZERO
+	player.abs_pos = ship.abs_pos.copy()
 
 	frame.rebase_to(ship.abs_pos)
 	_sync_transforms()
 
+	ship_camera.current = true
+	player.camera.current = false
 
-## Replaces the environment's flat background with a generated star panorama.
-## Done in code because the texture depends on the system seed.
+
 func _apply_sky() -> void:
 	var sky := Sky.new()
 	var material := PanoramaSkyMaterial.new()
@@ -72,8 +73,6 @@ func _apply_sky() -> void:
 func _build_bodies() -> void:
 	for definition: CelestialBodyDef in system.bodies:
 		var node = PLANET_SCENE.instantiate()
-		# Set properties before adding to the tree so the planet builds its
-		# mesh from the right parameters the first time.
 		node.planet_radius = definition.radius
 		node.planet_seed = definition.body_seed
 		node.abs_pos = definition.abs_pos
@@ -89,25 +88,87 @@ func _build_bodies() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var ship_input := Controls.read_ship_input()
+	ship.gravity = GravityField.acceleration_at(ship.abs_pos, bodies)
 
-	# The speed ceiling follows the ship, so it must be recomputed before the
-	# thrust step, not after.
-	ship.local_speed_limit = FlightRules.speed_limit(ship.abs_pos, bodies)
+	if Input.is_action_just_pressed("toggle_pilot"):
+		toggle_pilot()
 
-	ship.step(delta, ship_input)
+	if piloting:
+		var ship_input := Controls.read_ship_input()
+		ship.local_speed_limit = FlightRules.speed_limit(ship.abs_pos, bodies)
+		ship.step(delta, ship_input)
+		touching_body = SurfaceContact.resolve(ship, bodies, ship_radius, delta)
+		grounded = SurfaceContact.is_resting(ship, touching_body)
+	else:
+		player.gravity = GravityField.acceleration_at(player.abs_pos, bodies)
+		player.up = GravityField.up_at(player.abs_pos, bodies)
+		var player_input := Controls.read_player_input()
+		player.step(
+			delta,
+			player_input["move"],
+			player_input["look"],
+			player_input["sprint"]
+		)
+		touching_body = SurfaceContact.resolve(player, bodies, PlayerController.RADIUS, delta)
+		grounded = SurfaceContact.is_resting(player, touching_body)
+		player.grounded = grounded
+		player.sync_camera()
 
-	touching_body = SurfaceContact.resolve(ship, bodies, ship_radius, delta)
-	grounded = SurfaceContact.is_resting(ship, touching_body)
-
-	if frame.should_rebase(ship.abs_pos):
-		frame.rebase_to(ship.abs_pos)
+	if frame.should_rebase(active_position()):
+		frame.rebase_to(active_position())
 
 	_sync_transforms()
 
 
+func active_position() -> SpacePos:
+	return ship.abs_pos if piloting else player.abs_pos
+
+
+func toggle_pilot() -> void:
+	piloting = not piloting
+	if piloting:
+		ship_camera.current = true
+		player.camera.current = false
+		return
+
+	# Step out beside the ship, facing the way the ship faces. If the ship is
+	# on or near a surface, stand the player on that surface rather than
+	# dropping them from just above the hull.
+	var up := GravityField.up_at(ship.abs_pos, bodies)
+	var forward := -ship.basis.z
+	var exit_position := ship.abs_pos.translated(up * (ship_radius + PlayerController.RADIUS + 1.0))
+
+	var body := FlightRules.dominant_body(ship.abs_pos, bodies)
+	if body != null:
+		var dx := ship.abs_pos.x - body.abs_pos.x
+		var dy := ship.abs_pos.y - body.abs_pos.y
+		var dz := ship.abs_pos.z - body.abs_pos.z
+		var distance := sqrt(dx * dx + dy * dy + dz * dz)
+		if distance > 0.0:
+			var inverse := 1.0 / distance
+			var radial := Vector3(dx * inverse, dy * inverse, dz * inverse)
+			var surface := body.surface_radius_towards(radial)
+			var altitude := distance - surface - ship_radius
+			if altitude < 200.0:
+				var stand := surface + PlayerController.RADIUS + 0.2
+				exit_position = SpacePos.new(
+					body.abs_pos.x + radial.x * stand,
+					body.abs_pos.y + radial.y * stand,
+					body.abs_pos.z + radial.z * stand
+				)
+				up = radial
+
+	player.place(exit_position, Vector3.ZERO, up, forward)
+	player.gravity = GravityField.acceleration_at(player.abs_pos, bodies)
+	player.grounded = false
+	player.sync_camera()
+	player.camera.current = true
+	ship_camera.current = false
+
+
 func _sync_transforms() -> void:
 	ship.position = frame.localize(ship.abs_pos)
+	player.position = frame.localize(player.abs_pos)
 	for index in range(body_nodes.size()):
 		body_nodes[index].position = frame.localize(bodies[index].abs_pos)
 
@@ -116,16 +177,23 @@ func _process(_delta: float) -> void:
 	if readout == null:
 		return
 
-	var nearest := nearest_body()
-	var status := "SPEED  %6.0f / %6.0f m/s" % [ship.speed(), ship.base_speed_limit()]
+	var position := active_position()
+	var nearest := FlightRules.dominant_body(position, bodies)
+
+	var status := ""
+	if piloting:
+		status = "SPEED  %6.0f / %6.0f m/s" % [ship.speed(), ship.base_speed_limit()]
+	else:
+		status = "SPEED  %6.1f m/s (on foot)" % player.speed()
+
 	if nearest != null:
-		status += "\nNEAR   %s  %6.0f m" % [
-			nearest.display_name, nearest.altitude_of(ship.abs_pos)
-		]
+		status += "\nNEAR   %s  %6.0f m" % [nearest.display_name, nearest.altitude_of(position)]
 	else:
 		status += "\nNEAR   deep space"
 
-	if grounded:
+	if not piloting:
+		status += "\nSTATE  ON FOOT"
+	elif grounded:
 		status += "\nSTATE  LANDED"
 	elif touching_body != null:
 		status += "\nSTATE  SURFACE CONTACT"
@@ -138,4 +206,4 @@ func _process(_delta: float) -> void:
 
 ## The body currently governing flight rules, or null in open space.
 func nearest_body() -> MassiveBody:
-	return FlightRules.dominant_body(ship.abs_pos, bodies)
+	return FlightRules.dominant_body(active_position(), bodies)

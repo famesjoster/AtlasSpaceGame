@@ -27,6 +27,7 @@ const KEY_BINDINGS := {
 	"roll_right": [KEY_E],
 	"boost": [KEY_SHIFT],
 	"toggle_mouse_capture": [KEY_ESCAPE],
+	"toggle_pilot": [KEY_F],
 }
 
 ## Radians of rotation per pixel of mouse movement.
@@ -145,9 +146,28 @@ func read_ship_input() -> ShipInput:
 		- Input.get_action_strength("roll_left")
 	)
 
-	input.look_yaw = -_mouse_delta.x * MOUSE_SENSITIVITY
-	input.look_pitch = -_mouse_delta.y * MOUSE_SENSITIVITY
-	_mouse_delta = Vector2.ZERO
+	var look := _consume_mouse_delta()
+	input.look_yaw = -look.x * MOUSE_SENSITIVITY
+	input.look_pitch = -look.y * MOUSE_SENSITIVITY
 
 	input.boost = Input.get_action_strength("boost")
 	return input
+
+
+## Reads movement for the player on foot: local stick axes plus mouse look.
+func read_player_input() -> Dictionary:
+	var move := Vector2(
+		Input.get_action_strength("strafe_right") - Input.get_action_strength("strafe_left"),
+		Input.get_action_strength("thrust_forward") - Input.get_action_strength("thrust_back")
+	)
+	return {
+		"move": move,
+		"look": _consume_mouse_delta(),
+		"sprint": Input.is_action_pressed("boost"),
+	}
+
+
+func _consume_mouse_delta() -> Vector2:
+	var delta := _mouse_delta
+	_mouse_delta = Vector2.ZERO
+	return delta

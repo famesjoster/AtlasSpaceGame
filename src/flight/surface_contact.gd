@@ -34,12 +34,15 @@ const CONTACT_TOLERANCE := 0.25
 ## converge; correcting the deepest contact and letting the next tick handle
 ## the remainder is stable and, with non-overlapping bodies, equivalent.
 ##
-## Returns the body the ship ended up touching, or null when it is clear of
-## all of them. Mutates the ship's absolute position and velocity only.
+## [param mover] is anything with an `abs_pos: SpacePos` and a
+## `velocity: Vector3` - the ship, or a player on foot.
+##
+## Returns the body it ended up touching, or null when clear of all of them.
+## Mutates the mover's absolute position and velocity only.
 static func resolve(
-	ship: ShipFlight,
+	mover,
 	bodies: Array,
-	ship_radius: float,
+	mover_radius: float,
 	delta: float
 ) -> MassiveBody:
 	var contact: MassiveBody = null
@@ -47,9 +50,9 @@ static func resolve(
 	var contact_up := Vector3.ZERO
 
 	for body: MassiveBody in bodies:
-		var dx := ship.abs_pos.x - body.abs_pos.x
-		var dy := ship.abs_pos.y - body.abs_pos.y
-		var dz := ship.abs_pos.z - body.abs_pos.z
+		var dx: float = mover.abs_pos.x - body.abs_pos.x
+		var dy: float = mover.abs_pos.y - body.abs_pos.y
+		var dz: float = mover.abs_pos.z - body.abs_pos.z
 		var distance := sqrt(dx * dx + dy * dy + dz * dz)
 		if distance <= 0.0:
 			continue
@@ -57,7 +60,7 @@ static func resolve(
 		var inverse := 1.0 / distance
 		# Up: pointing from the body's centre to the ship.
 		var up := Vector3(dx * inverse, dy * inverse, dz * inverse)
-		var clearance := distance - body.surface_radius_towards(up) - ship_radius
+		var clearance := distance - body.surface_radius_towards(up) - mover_radius
 		if clearance > CONTACT_TOLERANCE:
 			continue
 		if clearance < contact_clearance:
@@ -72,24 +75,24 @@ static func resolve(
 	# tolerance band it is already resting, so only correct real penetration.
 	if contact_clearance < 0.0:
 		var correction := -contact_clearance
-		ship.abs_pos.x += contact_up.x * correction
-		ship.abs_pos.y += contact_up.y * correction
-		ship.abs_pos.z += contact_up.z * correction
+		mover.abs_pos.x += contact_up.x * correction
+		mover.abs_pos.y += contact_up.y * correction
+		mover.abs_pos.z += contact_up.z * correction
 
 	# Absorb the component driving into the ground; keep the rest.
-	var radial := ship.velocity.dot(contact_up)
+	var radial: float = mover.velocity.dot(contact_up)
 	if radial < 0.0:
-		ship.velocity -= contact_up * radial
+		mover.velocity -= contact_up * radial
 
 	# Ground friction on whatever tangential motion is left.
-	var tangential := ship.velocity - contact_up * ship.velocity.dot(contact_up)
+	var tangential: Vector3 = mover.velocity - contact_up * mover.velocity.dot(contact_up)
 	if not tangential.is_zero_approx():
-		ship.velocity -= tangential * clampf(GROUND_FRICTION * delta, 0.0, 1.0)
+		mover.velocity -= tangential * clampf(GROUND_FRICTION * delta, 0.0, 1.0)
 
 	return contact
 
 
 ## True when the ship is touching something and moving slowly enough to count
 ## as landed rather than sliding across the surface.
-static func is_resting(ship: ShipFlight, touching: MassiveBody) -> bool:
-	return touching != null and ship.speed() <= RESTING_SPEED
+static func is_resting(mover, touching: MassiveBody) -> bool:
+	return touching != null and mover.speed() <= RESTING_SPEED

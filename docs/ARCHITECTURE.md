@@ -92,7 +92,9 @@ primary body must handle its absence.
 | `src/world/star_system.gd` | A system: its bodies and spawn point |
 | `src/world/celestial_body_def.gd` | One body's definition (name, radius, position) |
 | `src/world/massive_body.gd` | Runtime handle used by flight rules |
-| `src/world/space_world.gd` | Simulation owner: builds bodies, steps ship, rebases frame |
+| `src/world/space_world.gd` | Simulation owner: builds bodies, steps ship or player, rebases frame |
+| `src/player/player.gd` | On-foot controller with radial gravity |
+| `src/flight/gravity_field.gd` | Summed gravity and the local "up" direction |
 | `src/flight/flight_rules.gd` | Position-dependent speed ceiling |
 | `src/flight/surface_contact.gd` | Landing: penetration, absorption, friction |
 | `src/env/starfield_texture.gd` | Generated star panorama (environment sky) |
@@ -250,6 +252,25 @@ planet that is no longer drawn.
   than stopping dead, but tangential motion does decay — skimming a surface is
   a few seconds of travel, not indefinitely.
 
+## Gravity and the on-foot player
+
+Gravity is real and radial: `MassiveBody.gravity_at()` returns an inverse-square
+pull toward each body's centre, cut off at the influence radius, and
+`GravityField` sums it. So "up" is wherever away-from-the-planet happens to be
+at the player's feet, and the player controller re-levels its basis as they
+walk around a body. Controls keep the same meaning everywhere: forward is the
+camera's heading, strafe is perpendicular to it, in the local tangent plane.
+
+The ship carries a `gravity_assist` flag, on by default, so the engines hold it
+against gravity and it flies like a weightless craft. That is what lets the
+pilot stand up mid-flight without the ship dropping out from under them. Turn
+the flag off and the ship falls — the model already supports it.
+
+The player is kinematically integrated and resolved by the same
+`SurfaceContact` the ship uses, which is why `resolve()` takes any mover with
+an `abs_pos` and a `velocity` rather than a `ShipFlight`. Walking on a planet
+and landing on one therefore cannot disagree about where the ground is.
+
 ## Renderer: Compatibility, not Forward+
 
 `renderer/rendering_method="gl_compatibility"` is a hard requirement, because
@@ -265,10 +286,11 @@ geometry, no post-processing stack.
 3. **Planet diversity** — the parameters that make worlds interesting.
 4. **Life and cities** — flora, fauna, settlements.
 
-Current state: the vertical slice's first half. A multi-body star system is
-simulated under position-dependent speed rules, and the ship can be flown down
-onto any body and rest on its surface. Not yet: on-foot player, ship interior,
-terrain LOD.
+Current state: the vertical slice is complete. A multi-body star system is
+simulated under position-dependent speed rules; the ship can be flown down onto
+any body and landed; the pilot can leave the seat, walk the surface under
+radial gravity, and climb back in. Not yet: ship interior (walking around
+inside the ship), terrain LOD, procedural systems.
 
 ## Deliberately deferred
 
