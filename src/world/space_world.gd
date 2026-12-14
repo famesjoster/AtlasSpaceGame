@@ -38,9 +38,12 @@ var grounded := false
 
 
 func _ready() -> void:
-	# Light from just off the camera axis, so bodies read as lit worlds rather
-	# than thin crescents against black.
-	$Sun.rotation_degrees = Vector3(-26.0, 148.0, 0.0)
+	# A DirectionalLight3D shines along -Z of its basis, so a surface facing
+	# +Z (which is what a camera at +Z sees) is lit when the light's basis.z
+	# points at the camera. That is close to identity - the Y=148 that used to
+	# live here was back-lighting the *inside* of the far hemisphere, and was
+	# only correct while planet meshes were wound inside out.
+	$Sun.rotation_degrees = Vector3(-20.0, 25.0, 0.0)
 
 	system = StarSystem.demo_system(system_seed)
 	_apply_sky()

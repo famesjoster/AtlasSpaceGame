@@ -172,6 +172,25 @@ changes get checked. Prefer it to claiming a visual change works.
 Note that headless mode uses a dummy renderer, so shaders are only compiled by
 the screenshot path, not by `tools/test.sh`.
 
+## Winding: Godot's front faces are clockwise
+
+Godot treats **clockwise** winding (seen from outside) as front-facing, which
+is the opposite of the usual OpenGL convention and of most mesh tutorials.
+Triangles wound counter-clockwise are discarded by `cull_back`, so the player
+sees the *inside of the far hemisphere*: the silhouette is correct, still
+images look plausible, and only motion exposes it because parallax runs
+backwards.
+
+This shipped for several commits. `tools/winding_probe/run.sh` renders a
+sphere with a red near hemisphere and a blue far hemisphere and reports which
+one is visible; red is correct. `test_planet_normals` pins the convention in
+the test suite, asserting emitted triangles wind clockwise from outside while
+stored lighting normals still point outward.
+
+The same bug also invalidated the sun angle: lighting had been tuned against
+the inverted mesh, so the world looked lit while the near surface was in
+shadow. Fixing the winding required re-aiming the sun.
+
 ## Landing is a geometry query, not physics
 
 The ship is kinematic and lives outside Godot's physics server, so it has no

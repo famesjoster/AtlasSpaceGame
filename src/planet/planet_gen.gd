@@ -77,7 +77,12 @@ static func _add_triangle(
 	normal = normal.normalized()
 
 	var colour := elevation_colour(_normalised_elevation(a, radius, displacement))
-	for vertex in [a, b, c]:
+	# Godot treats CLOCKWISE winding as front-facing. The order established
+	# above is counter-clockwise seen from outside, so emit it reversed:
+	# otherwise cull_back discards the near surface and the player sees the
+	# inside of the far hemisphere, which reads as an "inside out" planet.
+	# Verified with tools/winding_probe.
+	for vertex in [a, c, b]:
 		surface.set_color(colour)
 		surface.set_normal(normal)
 		surface.add_vertex(vertex)
