@@ -10,10 +10,11 @@ extends RefCounted
 ##
 ## Contact does three things: push the ship back out of the ground, remove the
 ## velocity component driving it into the ground, and apply ground friction to
-## what remains. Tangential motion is preserved, so skimming a surface works.
+## what remains.
 
 ## How quickly ground friction bleeds off tangential velocity, per second.
-const GROUND_FRICTION := 2.5
+## Deliberately gentle: this is a landing gear contact, not sandpaper.
+const GROUND_FRICTION := 0.9
 
 ## Speed below which a touching ship is considered settled rather than sliding.
 const RESTING_SPEED := 1.5
@@ -26,7 +27,12 @@ const RESTING_SPEED := 1.5
 const CONTACT_TOLERANCE := 0.25
 
 
-## Resolves [param ship] against every body in [param bodies].
+## Resolves [param ship] against [param bodies].
+##
+## Only the body with the least clearance is resolved. Resolving several in
+## sequence can push the ship out of one body and into another, which does not
+## converge; correcting the deepest contact and letting the next tick handle
+## the remainder is stable and, with non-overlapping bodies, equivalent.
 ##
 ## Returns the body the ship ended up touching, or null when it is clear of
 ## all of them. Mutates the ship's absolute position and velocity only.
@@ -36,7 +42,9 @@ static func resolve(
 	ship_radius: float,
 	delta: float
 ) -> MassiveBody:
-	var touching: MassiveBody = null
+	var contact: MassiveBody = null
+	var contact_clearance := INF
+	var contact_up := Vector3.ZERO
 
 	for body: MassiveBody in bodies:
 		var dx := ship.abs_pos.x - body.abs_pos.x
@@ -49,33 +57,36 @@ static func resolve(
 		var inverse := 1.0 / distance
 		# Up: pointing from the body's centre to the ship.
 		var up := Vector3(dx * inverse, dy * inverse, dz * inverse)
-		var surface := body.surface_radius_towards(up)
-		var minimum_distance := surface + ship_radius
-		if distance > minimum_distance + CONTACT_TOLERANCE:
+		var clearance := distance - body.surface_radius_towards(up) - ship_radius
+		if clearance > CONTACT_TOLERANCE:
 			continue
+		if clearance < contact_clearance:
+			contact = body
+			contact_clearance = clearance
+			contact_up = up
 
-		# Push the ship back to the surface along the surface normal. Within
-		# the tolerance band it is already resting, so only correct real
-		# penetration.
-		if distance < minimum_distance:
-			var correction := minimum_distance - distance
-			ship.abs_pos.x += up.x * correction
-			ship.abs_pos.y += up.y * correction
-			ship.abs_pos.z += up.z * correction
+	if contact == null:
+		return null
 
-		# Absorb the component driving into the ground; keep the rest.
-		var radial := ship.velocity.dot(up)
-		if radial < 0.0:
-			ship.velocity -= up * radial
+	# Push the ship back to the surface along the surface normal. Within the
+	# tolerance band it is already resting, so only correct real penetration.
+	if contact_clearance < 0.0:
+		var correction := -contact_clearance
+		ship.abs_pos.x += contact_up.x * correction
+		ship.abs_pos.y += contact_up.y * correction
+		ship.abs_pos.z += contact_up.z * correction
 
-		# Ground friction on whatever tangential motion is left.
-		var tangential := ship.velocity - up * ship.velocity.dot(up)
-		if not tangential.is_zero_approx():
-			ship.velocity -= tangential * clampf(GROUND_FRICTION * delta, 0.0, 1.0)
+	# Absorb the component driving into the ground; keep the rest.
+	var radial := ship.velocity.dot(contact_up)
+	if radial < 0.0:
+		ship.velocity -= contact_up * radial
 
-		touching = body
+	# Ground friction on whatever tangential motion is left.
+	var tangential := ship.velocity - contact_up * ship.velocity.dot(contact_up)
+	if not tangential.is_zero_approx():
+		ship.velocity -= tangential * clampf(GROUND_FRICTION * delta, 0.0, 1.0)
 
-	return touching
+	return contact
 
 
 ## True when the ship is touching something and moving slowly enough to count

@@ -27,7 +27,15 @@ func _ready() -> void:
 
 
 func _rebuild_terrain() -> void:
-	terrain = PlanetTerrain.new(planet_seed, planet_radius, displacement)
+	if terrain == null:
+		terrain = PlanetTerrain.new(
+			planet_seed, planet_radius, displacement, 1.6, segments, rings
+		)
+	else:
+		# Reconfigure in place: the world shares this instance with the body's
+		# collision handle, so replacing it would leave landing following a
+		# planet that is no longer drawn.
+		terrain.reconfigure(planet_seed, planet_radius, displacement, 1.6, segments, rings)
 
 
 func _apply_material() -> void:
@@ -41,16 +49,15 @@ func _apply_material() -> void:
 ## Regenerates the mesh from the current parameters. Cheap enough to call
 ## while tuning the seed in the inspector.
 func rebuild() -> void:
-	if terrain == null:
-		_rebuild_terrain()
-	mesh = PlanetGen.build_mesh(terrain, segments, rings)
+	_rebuild_terrain()
+	mesh = PlanetGen.build_mesh(terrain)
 
 
-## Radius of the visible surface along a direction from the centre.
+## Radius of the drawn surface along a direction from the centre.
 func surface_radius_towards(direction: Vector3) -> float:
 	if terrain == null:
 		return planet_radius
-	return terrain.surface_radius_at(direction)
+	return terrain.collision_radius_at(direction)
 
 
 ## Altitude of a point above the mean planetary radius.

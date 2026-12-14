@@ -13,13 +13,11 @@ extends RefCounted
 ## The same terrain always produces identical geometry, which is what makes
 ## the whole game reproducible from a seed - and what lets collision use the
 ## same function as rendering.
-static func build_mesh(
-	terrain: PlanetTerrain,
-	segments: int = 48,
-	rings: int = 24
-) -> ArrayMesh:
-	segments = maxi(segments, 3)
-	rings = maxi(rings, 2)
+static func build_mesh(terrain: PlanetTerrain) -> ArrayMesh:
+	# Resolution comes from the terrain, because collision interpolates across
+	# the same triangles the mesh is built from.
+	var segments := terrain.segments
+	var rings := terrain.rings
 	var radius := terrain.radius
 	var displacement := terrain.displacement
 

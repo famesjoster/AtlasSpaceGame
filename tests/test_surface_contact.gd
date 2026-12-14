@@ -95,14 +95,14 @@ func _test_tangential_velocity_is_damped_not_killed() -> void:
 func _test_contact_uses_the_terrain_surface() -> void:
 	# A terrain with real relief: collision must follow the noise, not the
 	# mean radius, or the ship would float above or sink into the ground.
-	var terrain := PlanetTerrain.new(4242, RADIUS, 0.06)
+	var terrain := PlanetTerrain.new(4242, RADIUS, 0.06, 1.6, 64, 32)
 	var body := _body(RADIUS, terrain)
 	var ship := _ship()
 
 	# Start at the mean radius, which is below the peaks and above the basins.
 	ship.abs_pos = SpacePos.new(0.0, 0.0, RADIUS)
 	var up := Vector3(0.0, 0.0, 1.0)
-	var expected := terrain.surface_radius_at(up) + SHIP_RADIUS
+	var expected := terrain.collision_radius_at(up) + SHIP_RADIUS
 
 	SurfaceContact.resolve(ship, [body], SHIP_RADIUS, TICK)
 	assert_almost_eq(

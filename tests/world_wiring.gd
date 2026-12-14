@@ -37,6 +37,12 @@ func _ready() -> void:
 		failures.append("world did not build every body in its system")
 
 	for index in range(mini(nodes.size(), bodies.size())):
+		# Collision must follow the drawn mesh: same terrain instance, or the
+		# ship lands on a planet nobody can see.
+		if bodies[index].terrain != nodes[index].terrain:
+			failures.append(
+				"body %d does not share its node's terrain instance" % index
+			)
 		var expected: Vector3 = world.frame.localize(bodies[index].abs_pos)
 		var actual: Vector3 = nodes[index].position
 		if actual.distance_to(expected) > 1e-3:

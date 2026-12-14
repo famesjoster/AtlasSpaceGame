@@ -50,9 +50,9 @@ func altitude_of(position: SpacePos) -> float:
 	return distance_from(position) - radius
 
 
-## Radius of the actual surface along [param direction] from the centre.
+## Radius of the drawn surface along [param direction] from the centre.
 ## Falls back to the mean radius for bodies with no terrain.
 func surface_radius_towards(direction: Vector3) -> float:
 	if terrain != null:
-		return terrain.surface_radius_at(direction)
+		return terrain.collision_radius_at(direction)
 	return radius

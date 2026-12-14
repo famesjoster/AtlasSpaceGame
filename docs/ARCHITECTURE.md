@@ -178,27 +178,58 @@ The ship is kinematic and lives outside Godot's physics server, so it has no
 collision shape. Landing is an explicit query in `SurfaceContact.resolve()`:
 for each body, compare the ship's distance from the centre against
 
-    terrain.surface_radius_at(up) + ship_radius
+    terrain.collision_radius_at(up) + ship_radius
 
 where `up` points from the body's centre to the ship. On penetration the ship
 is pushed back along `up`, the inward component of velocity is removed, and
 ground friction damps what tangential motion remains.
 
-The critical detail is that `MassiveBody.terrain` is the *same instance* the
-visual mesh was built from. If collision had its own noise, the ship would
-rest visibly above or below the ground; `test_planet_gen` asserts that mesh
-vertices and `surface_radius_at()` agree, which catches that class of mistake.
+### There are two surfaces, and collision must use the right one
 
-Two details that are easy to get wrong:
+`PlanetTerrain` distinguishes:
+
+- `surface_radius_at()` — the **analytic** noise surface. Mesh *vertices* are
+  placed on it.
+- `collision_radius_at()` — the **drawn** surface: the flat triangles between
+  those vertices.
+
+Chords between vertices cut inside a smooth surface, so resolving against the
+analytic surface leaves the ship hovering above the visible ground. Measured
+at up to 18 m on a 3000 m planet with a 64x32 mesh — obvious when you land.
+
+`collision_radius_at()` is a **ray/plane intersection** with the covering
+triangle, not an interpolation of the corner radii. Interpolating radius and
+then projecting along the bearing does not put the point on the triangle's
+plane at all; that mistake measured 117 m off on a coarse test mesh.
+
+`test_planet_gen` pins both halves: vertices lie on the analytic surface, and
+collision points lie in the plane of the triangle covering their bearing
+(within 5 cm).
+
+### Shared state
+
+`MassiveBody.terrain` must be the *same instance* the node's mesh was built
+from, which `world_wiring` asserts by identity. `PlanetTerrain.reconfigure()`
+therefore mutates in place rather than replacing itself: `Planet.rebuild()`
+reconfigures the existing terrain so collision can never end up following a
+planet that is no longer drawn.
+
+### Contact details
 
 - **Contact tolerance.** Once pushed exactly onto the surface, the next tick
   shows zero penetration, so a strict test would report "in flight" on
-  alternate frames and the landed state would flicker. Contact therefore
-  extends `CONTACT_TOLERANCE` beyond the surface.
+  alternate frames and the landed state would flicker.
+- **Only the deepest contact is resolved.** Resolving several bodies in
+  sequence can push the ship out of one and into another, which does not
+  converge; correcting the deepest contact and letting the next tick handle
+  the remainder is stable.
 - **Tunnelling is unchecked.** No swept test is done, because the speed
-  ceiling near a body is low enough that per-tick motion is under a metre.
-  That assumption breaks if the ceiling is ever raised or a body made tiny;
-  if it does, add a segment-vs-sphere sweep rather than lowering the tick rate.
+  ceiling near a body keeps per-tick motion under a metre. That assumption
+  breaks if the ceiling is raised or a body made tiny; if it does, add a
+  segment-vs-sphere sweep rather than lowering the tick rate.
+- **Friction is gentle** (`GROUND_FRICTION` 0.9/s), so a landing settles rather
+  than stopping dead, but tangential motion does decay — skimming a surface is
+  a few seconds of travel, not indefinitely.
 
 ## Renderer: Compatibility, not Forward+
 

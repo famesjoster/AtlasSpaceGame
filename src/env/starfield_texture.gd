@@ -19,8 +19,8 @@ const STAR_COUNT := 2400
 
 ## Cosine of the polar cutoff. Equirectangular mapping stretches a single
 ## texel into a long streak near the poles, so the extreme caps are left
-## empty: they are about 4% of the sky and unnoticeable.
-const POLAR_LIMIT := 0.96
+## empty. 0.99 excludes the top and bottom 8 degrees: about 1% of the sky.
+const POLAR_LIMIT := 0.99
 
 
 ## Builds a star texture. The same [param seed_value] always produces the same
