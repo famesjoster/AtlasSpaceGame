@@ -1,23 +1,28 @@
-extends MeshInstance3D
+extends Node3D
 ## A procedurally generated cube-sphere planet with quadtree level of detail.
 ##
-## The node's position is owned by the world controller, which localises
-## [member abs_pos] through the current [Frame] every physics tick.
+## Each selected patch is its own [MeshInstance3D] child. That matters for two
+## reasons:
 ##
-## [member terrain] is both the mesh source and the collision surface. It holds
-## the patch selection, and is reconfigured in place, so the world's
-## [MassiveBody] handle - which shares this instance - always collides with the
-## mesh that is actually drawn.
+## - Rebuilding only creates and frees the patches that actually changed, so
+##   crossing a detail boundary no longer regenerates the whole planet.
+## - Each patch carries its own bounding box, so the renderer frustum-culls
+##   the far side of the planet for free.
+##
+## The node's position is owned by the world controller, which localises
+## [member abs_pos] through the current [Frame] every physics tick. Patch
+## meshes are in planet-local coordinates, so children need no transform of
+## their own.
+##
+## [member terrain] is shared with the world's [MassiveBody], so collision
+## always matches the patches on screen.
 
-@export var planet_radius := 3000.0
+@export var planet_radius := 40000.0
 @export var planet_seed := 1234
 @export var displacement := 0.02
 @export var noise_frequency := 12.0
 
 ## How far the camera must move before the patch selection is recomputed.
-## A rebuild of the whole planet mesh costs ~80-160 ms at low altitude, so
-## this is deliberately coarse: recomputing every few metres would rebuild
-## constantly.
 @export var lod_update_distance := 200.0
 
 ## Absolute position of the planet centre in world coordinates.
@@ -27,6 +32,8 @@ var abs_pos: SpacePos = SpacePos.new()
 var terrain: PlanetTerrain
 
 var _lod_anchor: SpacePos = null
+var _material: StandardMaterial3D
+var _patch_nodes: Dictionary = {}
 
 
 func _ready() -> void:
@@ -34,26 +41,25 @@ func _ready() -> void:
 	terrain = PlanetTerrain.new(
 		planet_seed, planet_radius, displacement, noise_frequency
 	)
-	rebuild()
 
 
 func _apply_material() -> void:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
-	material.metallic_specular = 0.0
-	material_override = material
+	_material = StandardMaterial3D.new()
+	_material.vertex_color_use_as_albedo = true
+	_material.roughness = 1.0
+	_material.metallic_specular = 0.0
 
 
-## Regenerates the mesh from the terrain's current patches.
-func rebuild() -> void:
-	if terrain == null:
-		return
-	mesh = PlanetGen.build_mesh(terrain)
+## Identifier for a patch. Level fixes the extents, so face + level + origin
+## is enough to identify a cell unambiguously.
+static func patch_key(patch: PlanetPatch) -> String:
+	return "%d:%d:%d:%d" % [
+		patch.face, patch.level, roundi(patch.u0 * 1e6), roundi(patch.v0 * 1e6)
+	]
 
 
-## Recomputes the patch selection for a camera position and rebuilds if it
-## changed. Returns true when the mesh was rebuilt.
+## Recomputes the patch selection for a camera position and syncs the child
+## mesh nodes. Returns true when anything changed.
 ##
 ## [param movement_threshold] lets the caller widen the interval with speed, so
 ## a fast mover does not trigger a rebuild every tick.
@@ -72,8 +78,38 @@ func update_lod(camera_position: SpacePos, movement_threshold: float = -1.0) -> 
 		return false
 
 	terrain.set_patches(selected)
-	rebuild()
+	_sync_patch_nodes(selected)
 	return true
+
+
+## Adds meshes for new patches and frees meshes for patches that dropped out.
+func _sync_patch_nodes(selected: Array[PlanetPatch]) -> void:
+	var wanted: Dictionary = {}
+	for patch: PlanetPatch in selected:
+		wanted[patch_key(patch)] = patch
+
+	for key: String in _patch_nodes.keys():
+		if not wanted.has(key):
+			var node: MeshInstance3D = _patch_nodes[key]
+			_patch_nodes.erase(key)
+			node.queue_free()
+
+	for key: String in wanted:
+		if _patch_nodes.has(key):
+			continue
+		var patch: PlanetPatch = wanted[key]
+		var node := MeshInstance3D.new()
+		node.name = "Patch_%s" % key.replace(":", "_")
+		node.mesh = PlanetGen.build_patch_mesh(terrain, patch)
+		node.material_override = _material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		_patch_nodes[key] = node
+
+
+## Number of patch meshes currently attached. Used by tests and the probe.
+func patch_node_count() -> int:
+	return _patch_nodes.size()
 
 
 ## Radius of the drawn surface along a direction from the centre.

@@ -11,6 +11,17 @@ const SKIRT_FRACTION := 0.08
 
 
 ## Builds a flat-shaded, elevation-coloured mesh for the terrain's patches.
+## Builds a mesh for a single patch. This is what Planet uses: one mesh per
+## leaf, so a rebuild only regenerates the patches that changed.
+static func build_patch_mesh(terrain: PlanetTerrain, patch: PlanetPatch) -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_build_patch(surface, terrain, patch, PlanetLOD.PATCH_GRID)
+	return surface.commit()
+
+
+## Builds one mesh covering every selected patch. Used by tests and any caller
+## that wants the whole planet as a single surface.
 static func build_mesh(terrain: PlanetTerrain) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)

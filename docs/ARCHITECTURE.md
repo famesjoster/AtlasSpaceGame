@@ -217,9 +217,14 @@ sphere, fine under the viewer and coarse at the horizon.
   `lod_update_distance` and rebuilds the mesh only if the selection actually
   changed.
 
-Detail underfoot no longer depends on planet size: patches are a constant
-cost each, so what changes with radius is how many patches are needed, not how
-coarse the ground under the camera is.
+Detail underfoot no longer depends on planet size: the tree's maximum level is
+derived from the body radius against a target patch edge, so what changes with
+radius is how many patches are needed, not how coarse the ground under the
+camera is.
+
+Each patch is its own `MeshInstance3D`, which buys two things: a detail change
+rebuilds only the changed patches, and each patch carries its own bounding box
+so the far side of the planet is frustum-culled for free.
 
 **Cracks.** Where a fine patch meets a coarse one, the shared edge has
 T-junctions and a gap opens. Rather than stitching edges - which would require
@@ -391,12 +396,13 @@ systems.
   not eliminate them geometrically: thin dark specks still show along some
   seams near the horizon. Skirts also add ~50% to triangle count. Stitching or
   restricted-level triangulation is the upgrade if it becomes objectionable.
-- **The LOD rebuild is a real hitch.** `tools/lod_probe/probe.tscn` measures it:
-  ~396 patches and 228k vertices at 100 m altitude, taking ~159 ms to rebuild;
-  ~180 patches / 104k vertices / 78 ms at 8 km. Rebuilds are throttled by
-  distance (200 m) and by speed (0.75x the frame's travel), but one rebuild is
-  one freeze. The fix is per-patch meshes so only changed patches are rebuilt,
-  not a full regen.
+- **The LOD rebuild was a full-planet regen.** `tools/lod_probe` measured
+  ~396 patches and 228k vertices at 100 m altitude, taking ~159 ms: a visible
+  freeze every time a detail boundary was crossed. Patches are now separate
+  `MeshInstance3D` children, each built independently at ~0.44 ms for 576
+  vertices, so a boundary crossing rebuilds only the handful of patches that
+  entered or left the selection. Rebuilds are still throttled by distance
+  (200 m) and by speed (0.75x the frame's travel).
 - **Seamless orbit → surface transition.** Needs the LOD system first.
 - **Ship interior.** Needs player reparenting into ship-local space.
 - **Crossing deep space faster than the flight ceiling.** An explicit jump

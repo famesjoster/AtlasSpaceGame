@@ -68,6 +68,24 @@ func _ready() -> void:
 		await _check_landing(world, ship, bodies, failures)
 
 	if failures.is_empty():
+		# The meshes on screen and the patch set collision uses must be the
+		# same set, or the player lands on a planet nobody can see.
+		for index in range(bodies.size()):
+			# Bodies drawn as impostors are deliberately not patched at all.
+			if world.impostors[index].visible:
+				continue
+			var node = nodes[index]
+			var terrain: PlanetTerrain = bodies[index].terrain
+			if terrain.patches.is_empty():
+				failures.append("body %d has no selected patches" % index)
+				continue
+			if node.patch_node_count() != terrain.patches.size():
+				failures.append(
+					"body %d renders %d patch meshes for %d selected patches"
+						% [index, node.patch_node_count(), terrain.patches.size()]
+				)
+
+	if failures.is_empty():
 		print(
 			"world wiring: %d bodies, limit %.1f m/s at spawn, ship landed on the primary"
 			% [bodies.size(), spawn_limit]
