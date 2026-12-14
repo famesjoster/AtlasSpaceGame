@@ -18,6 +18,8 @@ procedural surface, and you can get out and walk around under real gravity
 
 ![On foot on the surface](docs/on-foot.png)
 
+![Bodies remain visible as scaled impostors past the draw distance](docs/distant.png)
+
 ## Requirements
 
 - [Godot 4.7.2](https://godotengine.org/) (standard build; we use the

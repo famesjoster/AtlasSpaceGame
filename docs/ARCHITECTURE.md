@@ -95,6 +95,8 @@ primary body must handle its absence.
 | `src/world/space_world.gd` | Simulation owner: builds bodies, steps ship or player, rebases frame |
 | `src/player/player.gd` | On-foot controller with radial gravity |
 | `src/flight/gravity_field.gd` | Summed gravity and the local "up" direction |
+| `src/world/distance_lod.gd` | Scaled-space impostor sizing |
+| `src/world/navigation.gd` | Bearing and distance formatting for the HUD |
 | `src/flight/flight_rules.gd` | Position-dependent speed ceiling |
 | `src/flight/surface_contact.gd` | Landing: penetration, absorption, friction |
 | `src/env/starfield_texture.gd` | Generated star panorama (environment sky) |
@@ -173,6 +175,25 @@ changes get checked. Prefer it to claiming a visual change works.
 
 Note that headless mode uses a dummy renderer, so shaders are only compiled by
 the screenshot path, not by `tools/test.sh`.
+
+## Distant bodies are scaled impostors
+
+Past `impostor_threshold` a body stops being drawn at its true position and is
+replaced by a unit sphere parked at a fixed `impostor_distance` in front of the
+camera, scaled so it subtends the same angle as the real body.
+
+The scaling is `proxy_radius = view_distance * (body_radius / distance)`. That
+is a `sin`, not a `tan`: a sphere of radius r at distance D subtends
+`asin(r/D)`, so the proxy must satisfy `sin(proxy / view_distance) = r/D`.
+Using `tan` makes the proxy slightly too large and produces a visible pop at
+the swap; `test_distance_lod` pins the angles across distances from 40 km to
+1e9 m.
+
+This keeps a planet visible after you leave it, past the camera's far plane,
+and it is the mechanism a star will use to be a navigable landmark rather than
+a pixel that appears only once you are close. The proxy does not parallax
+against nearby geometry because it sits at a fixed distance - acceptable at
+range, and the reason the threshold exists.
 
 ## Winding: Godot's front faces are clockwise
 

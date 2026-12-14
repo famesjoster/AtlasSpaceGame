@@ -13,6 +13,14 @@ const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 ## Collision radius of the ship, metres.
 @export var ship_radius := 12.0
 
+## Beyond this distance a body is drawn as a scaled impostor instead of its
+## real mesh, so it stays visible past the camera's far plane.
+@export var impostor_threshold := 30000.0
+
+## Distance at which impostors are parked, in front of the camera. Must stay
+## comfortably inside the camera's far plane.
+@export var impostor_distance := 40000.0
+
 @onready var ship: ShipFlight = $Ship
 @onready var player: PlayerController = $Player
 @onready var ship_camera: Camera3D = $Ship/Camera3D
@@ -27,6 +35,9 @@ var bodies: Array[MassiveBody] = []
 
 ## Visual nodes for every body, parallel to [member bodies].
 var body_nodes: Array[Node3D] = []
+
+## Scaled proxies for distant bodies, parallel to [member bodies].
+var impostors: Array[MeshInstance3D] = []
 
 ## Body the active entity is touching, or null when clear of everything.
 var touching_body: MassiveBody = null
@@ -85,6 +96,31 @@ func _build_bodies() -> void:
 
 		body_nodes.append(node)
 		bodies.append(body)
+		impostors.append(_build_impostor(definition))
+
+
+## A unit-radius sphere that stands in for a body at range. Coloured from the
+## planet palette so the swap is not a jarring change of hue.
+func _build_impostor(definition: CelestialBodyDef) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 24
+	mesh.rings = 12
+
+	var material := StandardMaterial3D.new()
+	material.albedo_color = PlanetGen.elevation_colour(0.15)
+	material.roughness = 1.0
+	material.metallic_specular = 0.0
+
+	var impostor := MeshInstance3D.new()
+	impostor.name = "Impostor_%s" % definition.display_name.replace(" ", "")
+	impostor.mesh = mesh
+	impostor.material_override = material
+	impostor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	impostor.visible = false
+	add_child(impostor)
+	return impostor
 
 
 func _physics_process(delta: float) -> void:
@@ -171,6 +207,30 @@ func _sync_transforms() -> void:
 	player.position = frame.localize(player.abs_pos)
 	for index in range(body_nodes.size()):
 		body_nodes[index].position = frame.localize(bodies[index].abs_pos)
+	_update_impostors()
+
+
+## Swaps each body between its real mesh and a scaled proxy, and keeps the
+## proxy pointed at the body's true bearing.
+func _update_impostors() -> void:
+	var viewer := frame.localize(active_position())
+
+	for index in range(bodies.size()):
+		var body := bodies[index]
+		var to_body := frame.localize(body.abs_pos) - viewer
+		var distance := to_body.length()
+		var use_impostor := DistanceLOD.should_use_impostor(
+			distance, body.radius, impostor_threshold
+		)
+
+		impostors[index].visible = use_impostor
+		body_nodes[index].visible = not use_impostor
+
+		if use_impostor:
+			var proxy := DistanceLOD.impostor_transform(
+				to_body, body.radius, impostor_distance
+			)
+			impostors[index].transform = Transform3D(proxy.basis, proxy.origin + viewer)
 
 
 func _process(_delta: float) -> void:

@@ -15,6 +15,7 @@ var _frames_target := DEFAULT_FRAMES
 var _output_path := "user://screenshot.png"
 var _land := false
 var _on_foot := false
+var _far := false
 
 
 func _ready() -> void:
@@ -28,6 +29,8 @@ func _ready() -> void:
 		elif argument == "--on-foot":
 			_land = true
 			_on_foot = true
+		elif argument == "--far":
+			_far = true
 
 	var world := WORLD_SCENE.instantiate()
 	add_child(world)
@@ -35,6 +38,22 @@ func _ready() -> void:
 		_place_on_surface(world)
 	if _on_foot:
 		world.toggle_pilot()
+	if _far:
+		_place_far(world)
+
+
+## Parks the ship well beyond the camera's far plane, to check that a body is
+## still visible as a scaled impostor rather than culled away.
+func _place_far(world: Node) -> void:
+	if world.bodies.is_empty():
+		return
+	var primary: MassiveBody = world.bodies[0]
+	var ship: ShipFlight = world.ship
+	ship.abs_pos = SpacePos.new(
+		primary.abs_pos.x, primary.abs_pos.y, primary.abs_pos.z + 90000.0
+	)
+	ship.velocity = Vector3.ZERO
+	ship.basis = Basis.IDENTITY
 
 
 ## Puts the ship on the primary's surface, oriented so the camera looks along

@@ -1,0 +1,69 @@
+extends TestCase
+## Verifies scaled-space impostors preserve a body's apparent size and
+## direction, which is what makes the swap from real mesh to proxy invisible.
+
+const VIEW_DISTANCE := 40000.0
+
+
+func run() -> void:
+	_test_apparent_size_is_preserved()
+	_test_direction_is_preserved()
+	_test_degenerate_inputs()
+	_test_threshold()
+	_test_proxy_stays_inside_the_view_distance()
+
+
+func _proxy_angular_radius(to_body: Vector3, body_radius: float) -> float:
+	var xf := DistanceLOD.impostor_transform(to_body, body_radius, VIEW_DISTANCE)
+	var scale: float = xf.basis.get_scale().x
+	return asin(clampf(scale / VIEW_DISTANCE, 0.0, 1.0))
+
+
+func _real_angular_radius(to_body: Vector3, body_radius: float) -> float:
+	return asin(clampf(body_radius / to_body.length(), 0.0, 1.0))
+
+
+func _test_apparent_size_is_preserved() -> void:
+	for distance: float in [40000.0, 100000.0, 5.0e6, 1.0e9]:
+		var to_body := Vector3(0.0, 0.0, -distance)
+		var body_radius := 1200.0
+		assert_almost_eq(
+			_proxy_angular_radius(to_body, body_radius),
+			_real_angular_radius(to_body, body_radius),
+			1e-6,
+			"proxy subtends the same angle at %.0f m" % distance
+		)
+
+
+func _test_direction_is_preserved() -> void:
+	var to_body := Vector3(3000.0, 0.0, -4000.0)
+	var xf := DistanceLOD.impostor_transform(to_body, 500.0, VIEW_DISTANCE)
+	var direction := xf.origin.normalized()
+	assert_vector_approx(direction, to_body.normalized(), 1e-5, "proxy sits on the body's bearing")
+
+
+func _test_degenerate_inputs() -> void:
+	var zero_distance := DistanceLOD.impostor_transform(Vector3.ZERO, 100.0, VIEW_DISTANCE)
+	assert_almost_eq(zero_distance.basis.get_scale().x, 0.0, 1e-6, "no proxy at zero distance")
+	var zero_radius := DistanceLOD.impostor_transform(Vector3(0.0, 0.0, -1000.0), 0.0, VIEW_DISTANCE)
+	assert_almost_eq(zero_radius.basis.get_scale().x, 0.0, 1e-6, "no proxy for a zero-radius body")
+
+
+func _test_threshold() -> void:
+	assert_false(
+		DistanceLOD.should_use_impostor(1000.0, 100.0, 30000.0), "close body uses its mesh"
+	)
+	assert_true(
+		DistanceLOD.should_use_impostor(40000.0, 100.0, 30000.0), "distant body uses a proxy"
+	)
+	# A large body keeps its real mesh well past the nominal threshold.
+	assert_false(
+		DistanceLOD.should_use_impostor(40000.0, 10000.0, 30000.0),
+		"a big body is not proxied early"
+	)
+
+
+func _test_proxy_stays_inside_the_view_distance() -> void:
+	# The proxy must never be placed further than the camera's far plane.
+	var xf := DistanceLOD.impostor_transform(Vector3(0.0, 0.0, -1.0e12), 5000.0, VIEW_DISTANCE)
+	assert_almost_eq(xf.origin.length(), VIEW_DISTANCE, 1e-3, "proxy at the fixed view distance")

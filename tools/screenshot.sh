@@ -4,6 +4,7 @@
 #   ./tools/screenshot.sh                      -> screenshots/game.png
 #   ./tools/screenshot.sh /tmp/frame.png 90    -> custom path, 90 frames in
 #   ./tools/screenshot.sh /tmp/landed.png 60 --land  -> ship on the surface
+#   ./tools/screenshot.sh /tmp/far.png 45 --far      -> ship far from any body
 #
 # Uses Xvfb + Mesa's software rasteriser, so it works over SSH/CI with no GPU.
 set -euo pipefail
@@ -16,6 +17,7 @@ LAND=""
 case "${3:-}" in
 	--land) LAND="--land" ;;
 	--on-foot) LAND="--on-foot" ;;
+	--far) LAND="--far" ;;
 esac
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then
