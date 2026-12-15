@@ -173,6 +173,10 @@ func _enter_interstellar() -> void:
 		return
 	mode = Mode.INTERSTELLAR
 	_arrival_armed = false
+	# Strong damping in warp space: at 5e15 m/s the ship would otherwise never
+	# slow down in any usable time (linear_damping 0.15/s takes ~15 s just to
+	# fall to 1/e). In-system braking stays as it was.
+	ship.linear_damping = 0.8
 	var origin := galaxy.stars[current_system_index].position
 	ship.abs_pos = ship.abs_pos.moved_by(origin)
 	player.abs_pos = ship.abs_pos.copy()
@@ -195,6 +199,7 @@ func _enter_interstellar() -> void:
 ## Arrives at galaxy star [param index] and loads its system.
 func _enter_system(index: int) -> void:
 	mode = Mode.SYSTEM
+	ship.linear_damping = 0.15
 	for marker in star_markers:
 		marker.visible = false
 	_load_system(index)
@@ -338,7 +343,11 @@ func _update_mode(_delta: float) -> void:
 			marker.visible = false
 			continue
 		marker.visible = true
-		marker.position = player.position + to_star.normalized() * view_distance
+		# Anchor to whoever is looking. Using the player node here white-screened
+		# the ship's view: the player is left behind in warp space, so every
+		# marker sat at the player's position instead of the camera's.
+		var viewer := ship.position if piloting else player.position
+		marker.position = viewer + to_star.normalized() * view_distance
 		# A point of light: fixed angular size, so it does not grow to a wall
 		# as you approach.
 		var angular := 0.0035
