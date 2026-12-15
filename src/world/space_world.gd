@@ -83,7 +83,7 @@ const ESCAPE_START := 4.0e6
 const INTERSTELLAR_SPEED := 5.0e15
 
 ## Distance at which arriving at a star loads its system.
-const ARRIVAL_DISTANCE := 5.0e13
+const ARRIVAL_DISTANCE := 2.0e14
 
 signal system_changed
 
