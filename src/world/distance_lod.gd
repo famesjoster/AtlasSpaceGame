@@ -42,7 +42,18 @@ static func impostor_transform(to_body: Vector3, body_radius: float, view_distan
 
 ## Whether a body at [param distance] should be drawn as an impostor.
 ##
-## The threshold is raised for large bodies so a planet is never replaced by a
-## coarse proxy while its surface still fills a meaningful part of the view.
-static func should_use_impostor(distance: float, body_radius: float, threshold: float) -> bool:
+## Two independent reasons to switch:
+##
+## - The body is small in view (`distance > max(threshold, radius * 8)`).
+## - The body is anywhere near the camera's far plane. This one is essential:
+##   the far plane follows the nearest body's horizon and can be as small as
+##   60 km, while `radius * 8` for a 40 km planet is 320 km. A body between
+##   those two distances would be handed its real mesh back and then clipped,
+##   so it vanished until the far plane grew to include it. That was the
+##   "planet disappears when you fly away" bug.
+static func should_use_impostor(
+	distance: float, body_radius: float, threshold: float, far_plane: float = 0.0
+) -> bool:
+	if far_plane > 0.0 and distance > far_plane * 0.6:
+		return true
 	return distance > maxf(threshold, body_radius * 8.0)

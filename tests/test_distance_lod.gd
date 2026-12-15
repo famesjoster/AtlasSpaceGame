@@ -51,15 +51,24 @@ func _test_degenerate_inputs() -> void:
 
 func _test_threshold() -> void:
 	assert_false(
-		DistanceLOD.should_use_impostor(1000.0, 100.0, 30000.0), "close body uses its mesh"
+		DistanceLOD.should_use_impostor(1000.0, 100.0, 30000.0, 60000.0),
+		"close body uses its mesh"
 	)
 	assert_true(
-		DistanceLOD.should_use_impostor(40000.0, 100.0, 30000.0), "distant body uses a proxy"
+		DistanceLOD.should_use_impostor(40000.0, 100.0, 30000.0, 60000.0),
+		"distant body uses a proxy"
 	)
 	# A large body keeps its real mesh well past the nominal threshold.
 	assert_false(
-		DistanceLOD.should_use_impostor(40000.0, 10000.0, 30000.0),
+		DistanceLOD.should_use_impostor(20000.0, 10000.0, 30000.0, 60000.0),
 		"a big body is not proxied early"
+	)
+	# ...but never past the far plane, or it is clipped and invisible.
+	# A 40 km planet is proxied only at 320 km on size; at 100 km with a
+	# 60 km far plane it is already near clipping and must be a proxy.
+	assert_true(
+		DistanceLOD.should_use_impostor(100000.0, 40000.0, 30000.0, 60000.0),
+		"a body near the far plane becomes a proxy before it can be clipped"
 	)
 
 

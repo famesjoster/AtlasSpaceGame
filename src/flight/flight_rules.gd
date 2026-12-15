@@ -13,7 +13,7 @@ extends RefCounted
 ## keeps the door open for an explicit jump-drive later.
 
 ## Speed ceiling in open space, far from any body, in m/s.
-const OPEN_SPACE_SPEED := 50000.0
+const OPEN_SPACE_SPEED := 100000.0
 
 ## Speed ceiling at a body's mean surface, in m/s.
 const SURFACE_SPEED := 40.0

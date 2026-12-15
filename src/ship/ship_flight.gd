@@ -36,7 +36,7 @@ extends Node3D
 ## 40 m/s at a surface to 50 km/s in open space, a constant deceleration would
 ## either stop the ship instantly at the top of the range or take minutes to
 ## slow it at the bottom.
-@export var overspeed_decay_rate := 1.5
+@export var overspeed_decay_rate := 4.0
 
 ## Gravitational acceleration at the ship, m/s^2, set by the world each tick.
 var gravity: Vector3 = Vector3.ZERO
@@ -98,7 +98,7 @@ func _apply_thrust(delta: float, input: ShipInput) -> void:
 	# open space: it would either take minutes to reach cruise or be violent
 	# near the ground.
 	var ceiling := base_speed_limit()
-	var accel_scale := clampf(ceiling / 500.0, 1.0, 100.0)
+	var accel_scale := clampf(ceiling / 500.0, 1.0, 200.0)
 
 	var thrust := (
 		-basis.z * input.thrust_forward

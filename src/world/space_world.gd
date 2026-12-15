@@ -293,7 +293,7 @@ func _update_impostors() -> void:
 		var to_body := frame.localize(body.abs_pos) - viewer
 		var distance := to_body.length()
 		var use_impostor := DistanceLOD.should_use_impostor(
-			distance, body.radius, impostor_threshold
+			distance, body.radius, impostor_threshold, ship_camera.far
 		)
 
 		impostors[index].visible = use_impostor

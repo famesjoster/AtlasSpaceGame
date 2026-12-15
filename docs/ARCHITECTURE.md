@@ -286,6 +286,15 @@ Using `tan` makes the proxy slightly too large and produces a visible pop at
 the swap; `test_distance_lod` pins the angles across distances from 40 km to
 1e9 m.
 
+The switch to a proxy happens for two reasons: the body is small in view, or
+it is near the camera's **far plane**. The second condition is load-bearing.
+The far plane follows the nearest body's horizon and can be as small as 60 km,
+while `radius * 8` for a 40 km planet is 320 km. A body between those two
+distances was handed its real mesh back and then clipped, so it vanished until
+the far plane grew to include it. `world_wiring` now walks the ship through
+five distances and asserts every body is either a real mesh inside the far
+plane or a visible impostor.
+
 This keeps a planet visible after you leave it, past the camera's far plane,
 and it is the mechanism a star will use to be a navigable landmark rather than
 a pixel that appears only once you are close. The proxy does not parallax

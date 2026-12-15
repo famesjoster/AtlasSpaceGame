@@ -68,6 +68,9 @@ func _ready() -> void:
 		await _check_landing(world, ship, bodies, failures)
 
 	if failures.is_empty():
+		await _check_visibility(world, ship, bodies, failures)
+
+	if failures.is_empty():
 		# The meshes on screen and the patch set collision uses must be the
 		# same set, or the player lands on a planet nobody can see.
 		for index in range(bodies.size()):
@@ -97,6 +100,56 @@ func _ready() -> void:
 			printerr("world wiring: %s" % failure)
 		print("RESULT: world wiring FAIL")
 		get_tree().quit(1)
+
+
+## Moves the ship through a range of distances and checks that every body is
+## always drawable: either its real mesh, within the camera's far plane, or a
+## visible impostor.
+##
+## This is the regression test for bodies vanishing when the impostor switch
+## sat beyond the far plane: they were given their real mesh back and clipped.
+func _check_visibility(
+	world: Node, ship: ShipFlight, bodies: Array, failures: PackedStringArray
+) -> void:
+	var primary: MassiveBody = bodies[0]
+	var away := Vector3(primary.abs_pos.x, primary.abs_pos.y, primary.abs_pos.z)
+	if away.length_squared() < 1e-6:
+		away = Vector3(0.0, 0.0, 1.0)
+	away = away.normalized()
+
+	for distance: float in [80000.0, 150000.0, 400000.0, 1000000.0, 3000000.0]:
+		ship.abs_pos = SpacePos.new(
+			primary.abs_pos.x + away.x * distance,
+			primary.abs_pos.y + away.y * distance,
+			primary.abs_pos.z + away.z * distance
+		)
+		ship.velocity = Vector3.ZERO
+		for _frame in range(3):
+			await get_tree().physics_frame
+
+		var far: float = world.ship_camera.far
+		for index in range(bodies.size()):
+			var node_visible: bool = world.body_nodes[index].visible
+			var impostor_visible: bool = world.impostors[index].visible
+
+			if not node_visible and not impostor_visible:
+				failures.append(
+					"body %d is invisible at %.0f m from the primary" % [index, distance]
+				)
+			if node_visible:
+				var body_distance: float = bodies[index].distance_from(ship.abs_pos)
+				if body_distance > far:
+					failures.append(
+						"body %d real mesh at %.0f m is beyond the far plane %.0f m"
+							% [index, body_distance, far]
+					)
+			if impostor_visible:
+				var impostor_distance: float = world.impostor_distance
+				if impostor_distance > far:
+					failures.append(
+						"body %d impostor at %.0f m is beyond the far plane %.0f m"
+							% [index, impostor_distance, far]
+					)
 
 
 ## Drops the ship onto the primary and checks it actually stops on the
