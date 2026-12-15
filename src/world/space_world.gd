@@ -384,11 +384,24 @@ func _navigation_lines(position: SpacePos) -> String:
 func _update_atmosphere(position: SpacePos, nearest: MassiveBody) -> void:
 	if haze == null:
 		return
-	if nearest == null or nearest.atmosphere == null or nearest.atmosphere.is_vacuum():
-		haze.color = Color(0.0, 0.0, 0.0, 0.0)
+	var material := haze.material as ShaderMaterial
+	if material == null:
 		return
+	if nearest == null or nearest.atmosphere == null or nearest.atmosphere.is_vacuum():
+		material.set_shader_parameter("strength", 0.0)
+		return
+
 	var altitude := nearest.altitude_above_surface(position)
-	haze.color = nearest.atmosphere.tint_at(altitude)
+	var tint := nearest.atmosphere.tint_at(altitude)
+	material.set_shader_parameter("haze_colour", Color(tint.r, tint.g, tint.b))
+	material.set_shader_parameter("strength", tint.a)
+
+	# Pitch drives the gradient: looking up thins the tint, looking down (or at
+	# the horizon) keeps it at full strength.
+	var orientation := ship.basis if piloting else player.basis
+	var forward := -orientation.z
+	var up := GravityField.up_at(position, bodies)
+	material.set_shader_parameter("pitch", forward.dot(up))
 
 
 ## The body currently governing flight rules, or null in open space.

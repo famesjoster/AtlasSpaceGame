@@ -56,6 +56,7 @@ func _ready() -> void:
 		planet_seed, planet_radius, displacement, noise_frequency, profile
 	)
 	_build_atmosphere_shell()
+	_build_cloud_shell()
 	_build_rings()
 
 
@@ -88,6 +89,37 @@ func _build_atmosphere_shell() -> void:
 	shell.material_override = material
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shell.scale = Vector3.ONE * planet_radius * (1.0 + thickness)
+	add_child(shell)
+
+
+## A thin transparent shell of procedural cloud above the surface, visible
+## from outside and from within the atmosphere.
+func _build_cloud_shell() -> void:
+	if is_star or profile == null or profile.atmosphere == null:
+		return
+	if profile.atmosphere.cloud_cover <= 0.02:
+		return
+
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 48
+	mesh.rings = 24
+
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://src/env/cloud_shell.gdshader")
+	material.set_shader_parameter("coverage", profile.atmosphere.cloud_cover)
+	material.set_shader_parameter("cloud_colour", Color(0.90, 0.92, 0.95))
+	material.set_shader_parameter("opacity", 0.85)
+
+	var shell := MeshInstance3D.new()
+	shell.name = "CloudShell"
+	shell.mesh = mesh
+	shell.material_override = material
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Above the highest possible peak, or a high landing site ends up above
+	# the cloud shell and sees it as a white veil.
+	shell.scale = Vector3.ONE * planet_radius * (1.0 + profile.displacement + 0.02)
 	add_child(shell)
 
 

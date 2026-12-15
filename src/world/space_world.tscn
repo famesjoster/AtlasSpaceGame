@@ -1,7 +1,8 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/world/space_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://src/ship/ship_flight.gd" id="2_ship"]
+[ext_resource type="Shader" path="res://src/env/haze_overlay.gdshader" id="haze_shader"]
 [ext_resource type="PackedScene" path="res://src/player/player.tscn" id="3_player"]
 
 [sub_resource type="Environment" id="Environment_space"]
@@ -18,6 +19,9 @@ size = Vector3(7, 3.5, 14)
 albedo_color = Color(0.55, 0.58, 0.62, 1)
 metallic = 0.35
 roughness = 0.55
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_haze"]
+shader = ExtResource("haze_shader")
 
 [node name="SpaceWorld" type="Node3D"]
 script = ExtResource("1_world")
@@ -52,7 +56,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0, 0, 0, 0)
+material = SubResource("ShaderMaterial_haze")
 
 [node name="Readout" type="Label" parent="HUD"]
 offset_left = 18.0

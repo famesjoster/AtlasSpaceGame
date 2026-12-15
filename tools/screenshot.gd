@@ -119,9 +119,17 @@ func _place_on_surface(world: Node) -> void:
 		return
 	var ship: ShipFlight = world.ship
 
-	# A DirectionalLight3D shines along -Z of its basis, so +Z points at it.
-	var sun: DirectionalLight3D = world.get_node("Sun")
-	var up: Vector3 = sun.global_transform.basis.z.normalized()
+	# Stand on the sunlit side: the direction from the body's centre towards
+	# the star, which is also the local up there. Using the sun light's basis
+	# is only correct once the world has run a tick and pointed it.
+	var star: SpacePos = world.system.star_position()
+	var up := Vector3(0.0, 0.0, 1.0)
+	if star != null:
+		up = Vector3(
+			star.x - primary.abs_pos.x,
+			star.y - primary.abs_pos.y,
+			star.z - primary.abs_pos.z
+		).normalized()
 
 	var surface := primary.surface_radius_towards(up)
 	ship.abs_pos = SpacePos.new(
