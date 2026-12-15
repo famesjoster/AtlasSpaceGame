@@ -25,6 +25,7 @@ const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 @onready var player: PlayerController = $Player
 @onready var ship_camera: Camera3D = $Ship/Camera3D
 @onready var readout: Label = $HUD/Readout
+@onready var haze: ColorRect = $HUD/Haze
 
 var frame := Frame.new()
 
@@ -315,6 +316,8 @@ func _process(_delta: float) -> void:
 	var position := active_position()
 	var nearest := FlightRules.dominant_body(position, bodies)
 
+	_update_atmosphere(position, nearest)
+
 	var status := ""
 	if piloting:
 		status = "SPEED  %6.0f / %6.0f m/s" % [ship.speed(), ship.base_speed_limit()]
@@ -371,6 +374,21 @@ func _navigation_lines(position: SpacePos) -> String:
 			Navigation.describe(bearing),
 		]
 	return text
+
+
+## Tints the whole view by the atmosphere of the body the camera is inside.
+##
+## The tint colour comes from the gas mixture and the alpha from the column
+## density at the current altitude, so flying down through an atmosphere
+## blends its colour in gradually rather than switching a skybox.
+func _update_atmosphere(position: SpacePos, nearest: MassiveBody) -> void:
+	if haze == null:
+		return
+	if nearest == null or nearest.atmosphere == null or nearest.atmosphere.is_vacuum():
+		haze.color = Color(0.0, 0.0, 0.0, 0.0)
+		return
+	var altitude := nearest.altitude_above_surface(position)
+	haze.color = nearest.atmosphere.tint_at(altitude)
 
 
 ## The body currently governing flight rules, or null in open space.

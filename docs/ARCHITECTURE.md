@@ -290,6 +290,31 @@ The profile is used by both mesh generation (`colour_for(elevation)`) and the
 impostor material (`average_colour()`), so a distant world keeps its hue when
 it becomes a proxy.
 
+## Gravity and atmosphere are derived per world
+
+`PlanetProfile` carries a type gravity and an `AtmosphereProfile`. Both are
+derived from the same seed as the surface, so what you see, what holds you
+down and what tints the sky agree.
+
+**Gravity** scales with radius: `profile.gravity * clamp(sqrt(radius / 40000), 0.25, 1)`.
+That is deliberately not physical (a real 40 km body would have almost none);
+it makes small rocks noticeably lighter than planets while staying playable.
+
+**Atmosphere** is a gas mixture plus density and scale height. The scattering
+colour is a weighted mix of per-gas colours, so the sky tint is emergent rather
+than a chosen skybox: N2/O2 reads blue, CO2 warm, methane teal, dust tan.
+`optical_depth(altitude)` falls exponentially with scale height, and
+`tint_at()` blends in that colour as the camera descends - drawn as a full
+screen wash over the scene at up to 35% alpha. Clouds (fraction of cover) both
+lighten and thin the tint, so they mask the colour on approach.
+
+The tint also shifts `average_colour()`, which is what impostors use: a world's
+proxy shows its air as well as its ground.
+
+Not modelled: refraction. Light "bending" is scattering and opacity, not a
+refractive path; true refraction would need a shader that bends rays instead of
+tinting the frame.
+
 ## Distant bodies are scaled impostors
 
 Past `impostor_threshold` a body stops being drawn at its true position and is

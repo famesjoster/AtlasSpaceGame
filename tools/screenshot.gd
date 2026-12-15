@@ -150,23 +150,33 @@ func _process(_delta: float) -> void:
 	# A black or uniform frame usually means the scene failed to draw, or a
 	# shader failed to compile. Saving the PNG first keeps it available for
 	# inspection while still failing the run.
-	var lit_samples := 0
+	# Variance of luminance, not a brightness threshold: an atmospheric haze
+	# lifts every pixel above "dark", so a lit/not-lit count reports a flat
+	# colour even when the scene is clearly drawn.
 	var total_samples := 0
+	var sum := 0.0
+	var sum_squares := 0.0
 	for y in range(0, image.get_height(), 16):
 		for x in range(0, image.get_width(), 16):
-			var colour := image.get_pixel(x, y)
-			if colour.r + colour.g + colour.b > 0.05:
-				lit_samples += 1
+			var luminance := image.get_pixel(x, y).get_luminance()
+			sum += luminance
+			sum_squares += luminance * luminance
 			total_samples += 1
 
-	if lit_samples == 0:
-		printerr("screenshot: frame is entirely black (%d samples)" % total_samples)
+	var mean := sum / float(maxi(total_samples, 1))
+	var variance := sum_squares / float(maxi(total_samples, 1)) - mean * mean
+
+	if mean < 0.01:
+		printerr("screenshot: frame is essentially black (mean %.4f)" % mean)
 		get_tree().quit(1)
 		return
-	if lit_samples == total_samples:
-		printerr("screenshot: frame is a flat colour - nothing drew")
+	if variance < 1.0e-5:
+		printerr("screenshot: frame is a flat colour (variance %.6f)" % variance)
 		get_tree().quit(1)
 		return
 
-	print("screenshot: frame has content (%d/%d lit samples)" % [lit_samples, total_samples])
+	print(
+		"screenshot: frame has content (mean luminance %.3f, variance %.4f)"
+		% [mean, variance]
+	)
 	get_tree().quit(0)

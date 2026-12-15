@@ -14,8 +14,9 @@ var body_type: int = BodyType.PLANET
 var body_seed := 0
 var radius := 1000.0
 
-## Gravitational acceleration at the mean surface, m/s^2.
-var surface_gravity := 9.8
+## Gravitational acceleration at the mean surface, m/s^2. Zero means "derive
+## it from the planet profile and radius".
+var surface_gravity := 0.0
 
 ## Static orbital placement, relative to [member orbit_parent].
 ##
@@ -41,8 +42,16 @@ func to_massive_body() -> MassiveBody:
 	body.is_star = body_type == BodyType.STAR
 	if body.is_star:
 		body.kind = "Star"
-	elif body_type == BodyType.MOON:
+		return body
+
+	# Gravity and atmosphere come from the same profile as the surface, so
+	# what you see, what holds you down and what tints the sky all agree.
+	var profile := PlanetProfile.from_seed(body_seed)
+	body.atmosphere = profile.atmosphere
+	if body.surface_gravity <= 0.0:
+		body.surface_gravity = profile.surface_gravity_for(radius)
+	if body_type == BodyType.MOON:
 		body.kind = "Moon"
 	else:
-		body.kind = "%s planet" % PlanetProfile.from_seed(body_seed).type_name
+		body.kind = "%s planet" % profile.type_name
 	return body

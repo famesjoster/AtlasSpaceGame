@@ -33,6 +33,10 @@ var is_star := false
 ## Short description for the HUD: "Star", "Rocky planet", "Moon", ...
 var kind := "Body"
 
+## The body's atmosphere, derived from the planet profile. Null or vacuum for
+## airless bodies.
+var atmosphere: AtmosphereProfile
+
 
 func _init(
 	p_abs_pos: SpacePos,

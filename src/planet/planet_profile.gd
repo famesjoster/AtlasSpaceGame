@@ -34,6 +34,12 @@ var octaves := 5
 
 var slope_color := Color(0.30, 0.29, 0.33)
 
+## Surface gravity before the radius scale is applied, m/s^2.
+var gravity := 9.8
+
+## The world's atmosphere, or a vacuum profile.
+var atmosphere: AtmosphereProfile = AtmosphereProfile.new()
+
 
 static func default_profile() -> PlanetProfile:
 	return PlanetProfile.new()
@@ -67,6 +73,14 @@ func _make_rocky(rng: RandomNumberGenerator) -> void:
 	frequency = rng.randf_range(10.0, 15.0)
 	octaves = 5
 	sea_level = -1.0
+	gravity = rng.randf_range(8.5, 11.0)
+	if rng.randf() < 0.25:
+		atmosphere = AtmosphereProfile.new()  # airless
+	else:
+		atmosphere = AtmosphereProfile.from_composition(
+			{"n2": 0.78, "o2": 0.21}, rng.randf_range(0.5, 1.0),
+			rng.randf_range(6000.0, 9000.0), rng.randf_range(0.0, 0.35)
+		)
 
 
 func _make_icy(rng: RandomNumberGenerator) -> void:
@@ -79,6 +93,11 @@ func _make_icy(rng: RandomNumberGenerator) -> void:
 	frequency = rng.randf_range(8.0, 13.0)
 	octaves = 5
 	sea_level = -1.0
+	gravity = rng.randf_range(5.0, 7.5)
+	atmosphere = AtmosphereProfile.from_composition(
+		{"ch4": 0.6, "n2": 0.4}, rng.randf_range(0.05, 0.18),
+		rng.randf_range(4000.0, 7000.0), rng.randf_range(0.0, 0.2)
+	)
 
 
 func _make_desert(rng: RandomNumberGenerator) -> void:
@@ -91,6 +110,11 @@ func _make_desert(rng: RandomNumberGenerator) -> void:
 	frequency = rng.randf_range(11.0, 17.0)
 	octaves = 5
 	sea_level = -1.0
+	gravity = rng.randf_range(7.0, 9.5)
+	atmosphere = AtmosphereProfile.from_composition(
+		{"co2": 0.85, "dust": 0.15}, rng.randf_range(0.2, 0.6),
+		rng.randf_range(7000.0, 11000.0), rng.randf_range(0.0, 0.15)
+	)
 
 
 func _make_ocean(rng: RandomNumberGenerator) -> void:
@@ -103,6 +127,11 @@ func _make_ocean(rng: RandomNumberGenerator) -> void:
 	frequency = rng.randf_range(8.0, 12.0)
 	octaves = 5
 	sea_level = rng.randf_range(0.05, 0.25)
+	gravity = rng.randf_range(10.0, 13.0)
+	atmosphere = AtmosphereProfile.from_composition(
+		{"n2": 0.62, "o2": 0.28, "water": 0.10}, rng.randf_range(0.8, 1.3),
+		rng.randf_range(7000.0, 9500.0), rng.randf_range(0.2, 0.7)
+	)
 
 
 ## Colour for a normalised elevation (-1 basin .. +1 peak). Below sea level
@@ -116,9 +145,26 @@ func colour_for(elevation: float) -> Color:
 	return color_mid.lerp(color_high, (t - 0.5) * 2.0)
 
 
+## Gravity at this world's surface, m/s^2.
+##
+## Deliberately not physical: a real 40 km body would have almost no gravity.
+## This scales the type's gravity with size so small rocks are noticeably
+## lighter to walk on than large planets, and everything stays playable.
+func surface_gravity_for(radius: float) -> float:
+	var scale := clampf(sqrt(radius / 40000.0), 0.25, 1.0)
+	return gravity * scale
+
+
 ## Rough representative colour, for impostors and anything that only needs one.
+## Haze from the atmosphere shifts it, so a distant world's proxy shows its air
+## as well as its ground.
 func average_colour() -> Color:
-	return color_mid
+	var base := color_mid
+	if not atmosphere.is_vacuum():
+		var haze := atmosphere.scatter_colour
+		var weight := clampf(atmosphere.density * 0.25, 0.0, 0.4)
+		return base.lerp(haze, weight)
+	return base
 
 
 func _to_string() -> String:

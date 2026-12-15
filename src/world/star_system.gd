@@ -55,6 +55,7 @@ static func demo_system(seed_value: int) -> StarSystem:
 	primary.body_type = CelestialBodyDef.BodyType.PLANET
 	var used_types := {}
 	primary.body_seed = _seed_for_unused_type(seed_value, used_types)
+	primary.surface_gravity = PlanetProfile.from_seed(primary.body_seed).surface_gravity_for(primary.radius)
 	primary.radius = 40000.0
 	primary.orbit_parent = system.star_index
 	primary.orbit_radius = 3000000.0
@@ -67,6 +68,7 @@ static func demo_system(seed_value: int) -> StarSystem:
 	moon.display_name = "Sable"
 	moon.body_type = CelestialBodyDef.BodyType.MOON
 	moon.body_seed = _seed_for_unused_type(seed_value + 1013, used_types)
+	moon.surface_gravity = PlanetProfile.from_seed(moon.body_seed).surface_gravity_for(moon.radius)
 	moon.radius = 8000.0
 	moon.orbit_parent = 1
 	moon.orbit_radius = 260000.0
@@ -80,6 +82,7 @@ static func demo_system(seed_value: int) -> StarSystem:
 	distant.display_name = "Ember"
 	distant.body_type = CelestialBodyDef.BodyType.PLANET
 	distant.body_seed = _seed_for_unused_type(seed_value + 2026, used_types)
+	distant.surface_gravity = PlanetProfile.from_seed(distant.body_seed).surface_gravity_for(distant.radius)
 	distant.radius = 3000.0
 	distant.orbit_parent = system.star_index
 	distant.orbit_radius = 6000000.0
