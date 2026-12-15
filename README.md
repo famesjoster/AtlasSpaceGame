@@ -14,6 +14,8 @@ procedural surface, and you can get out and walk around under real gravity
 
 ![Approaching a procedural planet](docs/first-frame.png)
 
+![A ringed ocean world, with its atmosphere glowing at the limb](docs/rings.png)
+
 ![Landed on the surface, horizon and starfield](docs/landed.png)
 
 ![On foot on the surface](docs/on-foot.png)

@@ -17,6 +17,7 @@ var _land := false
 var _on_foot := false
 var _far := false
 var _look_star := false
+var _target_body := ""
 
 
 func _ready() -> void:
@@ -34,6 +35,8 @@ func _ready() -> void:
 			_far = true
 		elif argument == "--star":
 			_look_star = true
+		elif argument.begins_with("--body="):
+			_target_body = argument.trim_prefix("--body=")
 
 	var world := WORLD_SCENE.instantiate()
 	add_child(world)
@@ -45,6 +48,8 @@ func _ready() -> void:
 		_place_far(world)
 	if _look_star:
 		_look_at_star(world)
+	if _target_body != "":
+		_look_at_body(world, _target_body)
 
 
 ## Turns the ship to face the system's star, to check how a star reads from
@@ -60,6 +65,21 @@ func _look_at_star(world: Node) -> void:
 	if direction.length_squared() < 1e-6:
 		return
 	ship.basis = Basis.looking_at(direction.normalized(), Vector3.UP)
+
+
+## Places the ship a few radii from a named body, looking at it.
+func _look_at_body(world: Node, body_name: String) -> void:
+	for body: MassiveBody in world.bodies:
+		if body.display_name != body_name:
+			continue
+		var ship: ShipFlight = world.ship
+		var distance := body.radius * 4.0
+		ship.abs_pos = SpacePos.new(
+			body.abs_pos.x, body.abs_pos.y, body.abs_pos.z + distance
+		)
+		ship.velocity = Vector3.ZERO
+		ship.basis = Basis.looking_at(Vector3(0.0, 0.0, -1.0), Vector3.UP)
+		return
 
 
 ## Parks the ship well beyond the camera's far plane, to check that a body is

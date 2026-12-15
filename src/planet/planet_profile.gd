@@ -40,6 +40,12 @@ var gravity := 9.8
 ## The world's atmosphere, or a vacuum profile.
 var atmosphere: AtmosphereProfile = AtmosphereProfile.new()
 
+## Whether the world has a ring system, and its colour.
+var has_rings := false
+var ring_colour := Color(0.72, 0.68, 0.62)
+var ring_inner := 1.5
+var ring_outer := 2.4
+
 
 static func default_profile() -> PlanetProfile:
 	return PlanetProfile.new()
@@ -63,7 +69,19 @@ static func from_seed(seed_value: int) -> PlanetProfile:
 	return profile
 
 
+## Roughly one world in six gets a ring system. Inner and outer radii are in
+## units of the planet radius, so rings scale with the body.
+func _set_rings(rng: RandomNumberGenerator) -> void:
+	has_rings = rng.randf() < 0.16
+	if not has_rings:
+		return
+	ring_colour = Color(0.72, 0.68, 0.62).lerp(Color(0.85, 0.82, 0.74), rng.randf())
+	ring_inner = rng.randf_range(1.35, 1.6)
+	ring_outer = ring_inner + rng.randf_range(0.7, 1.1)
+
+
 func _make_rocky(rng: RandomNumberGenerator) -> void:
+	_set_rings(rng)
 	type_name = TYPE_ROCKY
 	var tint := rng.randf_range(-0.04, 0.04)
 	color_low = Color(0.24, 0.23, 0.28) + Color(tint, tint, tint)
@@ -84,6 +102,7 @@ func _make_rocky(rng: RandomNumberGenerator) -> void:
 
 
 func _make_icy(rng: RandomNumberGenerator) -> void:
+	_set_rings(rng)
 	type_name = TYPE_ICY
 	var tint := rng.randf_range(-0.03, 0.03)
 	color_low = Color(0.42, 0.52, 0.64) + Color(tint, tint, tint)
@@ -101,6 +120,7 @@ func _make_icy(rng: RandomNumberGenerator) -> void:
 
 
 func _make_desert(rng: RandomNumberGenerator) -> void:
+	_set_rings(rng)
 	type_name = TYPE_DESERT
 	var tint := rng.randf_range(-0.04, 0.04)
 	color_low = Color(0.42, 0.28, 0.17) + Color(tint, tint * 0.5, 0.0)
@@ -118,6 +138,7 @@ func _make_desert(rng: RandomNumberGenerator) -> void:
 
 
 func _make_ocean(rng: RandomNumberGenerator) -> void:
+	_set_rings(rng)
 	type_name = TYPE_OCEAN
 	color_low = Color(0.18, 0.30, 0.26)
 	color_mid = Color(0.38, 0.46, 0.34)

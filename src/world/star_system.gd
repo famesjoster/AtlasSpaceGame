@@ -81,7 +81,8 @@ static func demo_system(seed_value: int) -> StarSystem:
 	var distant := CelestialBodyDef.new()
 	distant.display_name = "Ember"
 	distant.body_type = CelestialBodyDef.BodyType.PLANET
-	distant.body_seed = _seed_for_unused_type(seed_value + 2026, used_types)
+	# One ringed world in the demo so the ring system is visible somewhere.
+	distant.body_seed = _seed_for_unused_type(seed_value + 2026, used_types, true)
 	distant.surface_gravity = PlanetProfile.from_seed(distant.body_seed).surface_gravity_for(distant.radius)
 	distant.radius = 3000.0
 	distant.orbit_parent = system.star_index
@@ -114,10 +115,14 @@ static func demo_system(seed_value: int) -> StarSystem:
 ## Finds a seed near [param base_seed] whose planet type has not been used yet.
 ## Without this the demo system can easily produce two Rocky worlds, and then
 ## diversity is implemented but invisible.
-static func _seed_for_unused_type(base_seed: int, used_types: Dictionary) -> int:
-	for attempt in range(64):
+static func _seed_for_unused_type(
+	base_seed: int, used_types: Dictionary, want_rings: bool = false
+) -> int:
+	for attempt in range(512):
 		var candidate := base_seed + attempt * 7919
 		var profile := PlanetProfile.from_seed(candidate)
+		if want_rings and not profile.has_rings:
+			continue
 		if not used_types.has(profile.type_name):
 			used_types[profile.type_name] = true
 			return candidate

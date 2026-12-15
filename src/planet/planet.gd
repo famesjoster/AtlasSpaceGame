@@ -55,6 +55,79 @@ func _ready() -> void:
 	terrain = PlanetTerrain.new(
 		planet_seed, planet_radius, displacement, noise_frequency, profile
 	)
+	_build_atmosphere_shell()
+	_build_rings()
+
+
+## Additive shell that reads as a glowing atmosphere around the limb.
+func _build_atmosphere_shell() -> void:
+	if is_star or profile.atmosphere == null or profile.atmosphere.is_vacuum():
+		return
+
+	var thickness := clampf(
+		profile.atmosphere.scale_height * 3.0 / planet_radius, 0.01, 0.15
+	)
+
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 48
+	mesh.rings = 24
+
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://src/env/atmosphere_shell.gdshader")
+	material.set_shader_parameter("atmosphere_colour", profile.atmosphere.scatter_colour)
+	material.set_shader_parameter(
+		"density", clampf(profile.atmosphere.density, 0.0, 1.0) * 0.9
+	)
+	material.set_shader_parameter("sharpness", 3.0)
+
+	var shell := MeshInstance3D.new()
+	shell.name = "AtmosphereShell"
+	shell.mesh = mesh
+	shell.material_override = material
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shell.scale = Vector3.ONE * planet_radius * (1.0 + thickness)
+	add_child(shell)
+
+
+## A flat ring system: an annulus of quads, tilted, double-sided and slightly
+## transparent. No shader, no particles.
+func _build_rings() -> void:
+	if is_star or profile == null or not profile.has_rings:
+		return
+
+	var segments := 96
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(segments):
+		var a0 := TAU * float(i) / float(segments)
+		var a1 := TAU * float(i + 1) / float(segments)
+		var inner0 := Vector3(cos(a0), 0.0, sin(a0)) * profile.ring_inner * planet_radius
+		var inner1 := Vector3(cos(a1), 0.0, sin(a1)) * profile.ring_inner * planet_radius
+		var outer0 := Vector3(cos(a0), 0.0, sin(a0)) * profile.ring_outer * planet_radius
+		var outer1 := Vector3(cos(a1), 0.0, sin(a1)) * profile.ring_outer * planet_radius
+		for v in [inner0, inner1, outer1, inner0, outer1, outer0]:
+			surface.set_color(profile.ring_colour)
+			surface.set_normal(Vector3.UP)
+			surface.add_vertex(v)
+
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 1.0, 1.0, 0.55)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var ring := MeshInstance3D.new()
+	ring.name = "Rings"
+	ring.mesh = surface.commit()
+	ring.material_override = material
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.rotation_degrees = Vector3(
+		randf_range(-18.0, 18.0), 0.0, randf_range(-18.0, 18.0)
+	)
+	add_child(ring)
 
 
 func _apply_material() -> void:
