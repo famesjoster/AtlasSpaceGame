@@ -58,6 +58,9 @@ func _ready() -> void:
 	_build_atmosphere_shell()
 	_build_cloud_shell()
 	_build_rings()
+	_vegetation_root = Node3D.new()
+	_vegetation_root.name = "Vegetation"
+	add_child(_vegetation_root)
 
 
 ## Additive shell that reads as a glowing atmosphere around the limb.
@@ -121,6 +124,142 @@ func _build_cloud_shell() -> void:
 	# the cloud shell and sees it as a white veil.
 	shell.scale = Vector3.ONE * planet_radius * (1.0 + profile.displacement + 0.02)
 	add_child(shell)
+
+
+# --- vegetation -------------------------------------------------------
+var _vegetation_root: Node3D
+var _vegetation_center := Vector3.ZERO
+var _vegetation_built := false
+
+const VEGETATION_RADIUS := 220.0
+const VEGETATION_COUNT := 140
+const VEGETATION_REFRESH := 70.0
+
+
+## Rebuilds the plant field around [param camera_local] when the camera has
+## moved far enough that the current field would be left behind.
+func update_vegetation(camera_local: Vector3) -> void:
+	if _vegetation_root == null or profile == null or not profile.life.has_vegetation():
+		return
+	if _vegetation_built and camera_local.distance_to(_vegetation_center) < VEGETATION_REFRESH:
+		return
+	_vegetation_built = true
+	_vegetation_center = camera_local
+	_rebuild_vegetation(camera_local)
+
+
+func _rebuild_vegetation(camera_local: Vector3) -> void:
+	for child in _vegetation_root.get_children():
+		child.queue_free()
+	if terrain == null or camera_local.length_squared() < 1e-9:
+		return
+
+	var centre_dir := camera_local.normalized()
+	var tangent_a := centre_dir.cross(Vector3.UP)
+	if tangent_a.length_squared() < 1e-6:
+		tangent_a = centre_dir.cross(Vector3.RIGHT)
+	tangent_a = tangent_a.normalized()
+	var tangent_b := centre_dir.cross(tangent_a).normalized()
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = planet_seed * 31 + 7
+	var transforms: Array = []
+	for _index in range(VEGETATION_COUNT):
+		var angle := rng.randf() * TAU
+		var distance := VEGETATION_RADIUS * sqrt(rng.randf())
+		var offset := tangent_a * cos(angle) * distance + tangent_b * sin(angle) * distance
+		var dir := (centre_dir * planet_radius + offset).normalized()
+
+		# Trees only on land: skip anything at or below sea level.
+		var height := terrain.elevation_at(dir)
+		if profile.sea_level >= 0.0 and height <= profile.sea_level * planet_radius * profile.displacement:
+			continue
+
+		var surface := terrain.surface_radius_at(dir)
+		var point := dir * surface
+		var yaw := rng.randf() * TAU
+		var basis := _radial_basis(dir, yaw)
+		var scale := rng.randf_range(0.6, 1.5)
+		transforms.append(Transform3D(basis.scaled(Vector3.ONE * scale), point))
+
+	if transforms.is_empty():
+		return
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = _make_tree_mesh()
+	multimesh.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		multimesh.set_instance_transform(i, transforms[i])
+
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 1.0
+	material.metallic_specular = 0.0
+
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multimesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vegetation_root.add_child(node)
+
+
+## Basis whose +Y is the local radial direction, yawed around it.
+func _radial_basis(up: Vector3, yaw: float) -> Basis:
+	var reference := Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT
+	var right := up.cross(reference).normalized()
+	var forward := right.cross(up).normalized()
+	var basis := Basis(right, up, -forward)
+	return basis * Basis(Vector3.UP, yaw)
+
+
+## A low-poly tree: a short trunk with a cone canopy, flat-shaded, one material.
+func _make_tree_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides := 6
+	var trunk_top := 2.6
+	var canopy_base := 2.4
+	var canopy_top := 5.6
+	var trunk_radius := 0.28
+	var canopy_radius := 1.7
+
+	for i in range(sides):
+		var a0 := TAU * float(i) / float(sides)
+		var a1 := TAU * float(i + 1) / float(sides)
+		var p0 := Vector3(cos(a0), 0.0, sin(a0))
+		var p1 := Vector3(cos(a1), 0.0, sin(a1))
+
+		# Trunk quad.
+		_add_quad(surface, p0 * trunk_radius, p1 * trunk_radius,
+			p1 * trunk_radius + Vector3.UP * trunk_top, p0 * trunk_radius + Vector3.UP * trunk_top,
+			Color(0.30, 0.22, 0.15), p0)
+		# Canopy cone side.
+		_add_triangle(surface, p0 * canopy_radius + Vector3.UP * canopy_base,
+			p1 * canopy_radius + Vector3.UP * canopy_base, Vector3.UP * canopy_top,
+			Color(0.18, 0.38, 0.16), p0)
+	return surface.commit()
+
+
+func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, colour: Color, normal_hint: Vector3) -> void:
+	var wound := (b - a).cross(c - a)
+	if wound.length_squared() <= 1e-12:
+		return
+	var normal := wound.normalized()
+	if normal.dot(normal_hint) < 0.0:
+		normal = -normal
+		var swap := b
+		b = c
+		c = swap
+	for vertex in [a, b, c]:
+		surface.set_color(colour)
+		surface.set_normal(normal)
+		surface.add_vertex(vertex)
+
+
+func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, colour: Color, normal_hint: Vector3) -> void:
+	_add_triangle(surface, a, b, c, colour, normal_hint)
+	_add_triangle(surface, a, c, d, colour, normal_hint)
 
 
 ## A flat ring system: an annulus of quads, tilted, double-sided and slightly

@@ -13,8 +13,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT="${GODOT:-godot}"
 OUT="${1:-$ROOT/screenshots/game.png}"
 FRAMES="${2:-45}"
+EXTRA=()
+if [ "$#" -ge 3 ]; then
+	shift 2
+	EXTRA=("$@")
+fi
 LAND=""
-case "${3:-}" in
+case "${EXTRA[0]:-}" in
 	--land) LAND="--land" ;;
 	--on-foot) LAND="--on-foot" ;;
 	--far) LAND="--far" ;;
@@ -22,7 +27,7 @@ case "${3:-}" in
 	--body=*) LAND="$3" ;;
 	--interstellar) LAND="--interstellar" ;;
 	--cabin) LAND="--cabin" ;;
-	*) LAND="$3" ;;
+	*) LAND="" ;;
 esac
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then
@@ -49,4 +54,4 @@ exec xvfb-run -a -s "-screen 0 1280x720x24" \
 	--rendering-driver opengl3 \
 	--resolution 1280x720 \
 	res://tools/screenshot.tscn \
-	-- "--out=$OUT" "--frames=$FRAMES" $LAND
+	-- "--out=$OUT" "--frames=$FRAMES" "${EXTRA[@]}"
