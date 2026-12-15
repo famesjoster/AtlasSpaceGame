@@ -19,6 +19,7 @@ var _far := false
 var _look_star := false
 var _target_body := ""
 var _interstellar := false
+var _cabin := false
 
 
 func _ready() -> void:
@@ -40,6 +41,8 @@ func _ready() -> void:
 			_target_body = argument.trim_prefix("--body=")
 		elif argument == "--interstellar":
 			_interstellar = true
+		elif argument == "--cabin":
+			_cabin = true
 
 	var world := WORLD_SCENE.instantiate()
 	add_child(world)
@@ -55,6 +58,8 @@ func _ready() -> void:
 		_look_at_body(world, _target_body)
 	if _interstellar:
 		_go_interstellar(world)
+	if _cabin:
+		world.toggle_pilot()
 
 
 ## Turns the ship to face the system's star, to check how a star reads from

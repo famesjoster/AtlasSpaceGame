@@ -21,6 +21,7 @@ case "${3:-}" in
 	--star) LAND="--star" ;;
 	--body=*) LAND="$3" ;;
 	--interstellar) LAND="--interstellar" ;;
+	--cabin) LAND="--cabin" ;;
 esac
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then

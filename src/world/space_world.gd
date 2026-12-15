@@ -54,6 +54,13 @@ enum Mode { SYSTEM, INTERSTELLAR }
 ## Whether the ship is inside a star system or in interstellar space.
 var mode := Mode.SYSTEM
 
+## True while the pilot is walking around inside the ship rather than flying
+## it or standing on a surface.
+var in_cabin := false
+var cabin_local := Vector3.ZERO
+var cabin_yaw := 0.0
+var cabin_pitch := 0.0
+
 ## Arrival is armed only once the ship has left the star it departed from;
 ## otherwise entering interstellar space immediately "arrives" back at it.
 var _arrival_armed := false
@@ -289,6 +296,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			touching_body = null
 			grounded = false
+	elif in_cabin:
+		_update_cabin_walk(delta)
 	else:
 		player.gravity = GravityField.acceleration_at(player.abs_pos, bodies)
 		player.up = GravityField.up_at(player.abs_pos, bodies)
@@ -433,11 +442,52 @@ func active_position() -> SpacePos:
 	return ship.abs_pos if piloting else player.abs_pos
 
 
+func _near_surface() -> bool:
+	var body := FlightRules.dominant_body(ship.abs_pos, bodies)
+	if body == null:
+		return false
+	return body.altitude_above_surface(ship.abs_pos) < 200.0
+
+
+func _enter_cabin() -> void:
+	in_cabin = true
+	cabin_local = Vector3(0.0, -1.4, 2.0)
+	cabin_yaw = 0.0
+	cabin_pitch = 0.0
+	player.camera.current = true
+	ship_camera.current = false
+
+
+func _update_cabin_walk(delta: float) -> void:
+	var input := Controls.read_player_input(delta)
+	var move: Vector2 = input["move"]
+	var look: Vector2 = input["look"]
+	cabin_yaw -= look.x * 0.0022
+	cabin_pitch = clampf(cabin_pitch - look.y * 0.0022, -1.2, 1.2)
+
+	var local_basis := Basis(Vector3.UP, cabin_yaw)
+	cabin_local += local_basis * Vector3(move.x, 0.0, -move.y) * 6.0 * delta
+	cabin_local.x = clampf(cabin_local.x, -2.6, 2.6)
+	cabin_local.z = clampf(cabin_local.z, -5.2, 5.2)
+	cabin_local.y = -1.4
+
+	player.abs_pos = ship.abs_pos.translated(ship.basis * cabin_local)
+	player.basis = ship.basis * local_basis
+	player.up = ship.basis.y
+	player.aim_at(cabin_pitch)
+	player.sync_camera()
+
+
 func toggle_pilot() -> void:
+	in_cabin = false
 	piloting = not piloting
 	if piloting:
 		ship_camera.current = true
 		player.camera.current = false
+		return
+
+	if not _near_surface():
+		_enter_cabin()
 		return
 
 	# Step out beside the ship, facing the way the ship faces. If the ship is
@@ -536,6 +586,8 @@ func _process(_delta: float) -> void:
 				closest["star"].display_name,
 				Navigation.format_distance(closest["distance"]),
 			]
+	elif not piloting and in_cabin:
+		status += "\nSTATE  IN CABIN"
 	elif not piloting:
 		status += "\nSTATE  ON FOOT"
 	elif grounded:
