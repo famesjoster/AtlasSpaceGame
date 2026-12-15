@@ -22,6 +22,9 @@ var frequency: float
 ## it always matches the mesh on screen. Empty means "use root patches".
 var patches: Array[PlanetPatch] = []
 
+## What kind of world this is: palette, relief, and whether it has oceans.
+var profile: PlanetProfile
+
 var _noise: FastNoiseLite
 
 
@@ -29,9 +32,10 @@ func _init(
 	p_seed: int = 0,
 	p_radius: float = 1000.0,
 	p_displacement: float = 0.02,
-	p_frequency: float = 1.6
+	p_frequency: float = 1.6,
+	p_profile: PlanetProfile = null
 ) -> void:
-	reconfigure(p_seed, p_radius, p_displacement, p_frequency)
+	reconfigure(p_seed, p_radius, p_displacement, p_frequency, p_profile)
 
 
 ## Reconfigures in place. Mutating rather than replacing matters: the world
@@ -40,12 +44,14 @@ func reconfigure(
 	p_seed: int,
 	p_radius: float,
 	p_displacement: float = 0.02,
-	p_frequency: float = 1.6
+	p_frequency: float = 1.6,
+	p_profile: PlanetProfile = null
 ) -> void:
 	seed_value = p_seed
 	radius = p_radius
 	displacement = p_displacement
 	frequency = p_frequency
+	profile = p_profile if p_profile != null else PlanetProfile.default_profile()
 	patches.clear()
 
 	_noise = FastNoiseLite.new()
@@ -72,7 +78,12 @@ func set_patches(new_patches: Array[PlanetPatch]) -> void:
 func surface_radius_at(direction: Vector3) -> float:
 	if direction.length_squared() < 1e-12:
 		return radius
-	return radius * (1.0 + _noise.get_noise_3dv(direction.normalized()) * displacement)
+	var height := _noise.get_noise_3dv(direction.normalized())
+	# An ocean is a flat surface at sea level: clamp the noise, so water is
+	# something you can land on rather than paint over a bumpy floor.
+	if profile.sea_level >= 0.0 and height < profile.sea_level:
+		height = profile.sea_level
+	return radius * (1.0 + height * displacement)
 
 
 ## Height of the smooth surface above the mean radius.

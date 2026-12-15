@@ -273,6 +273,23 @@ horizons, and near is kept at `far / 50000` so a 24-bit depth buffer still has
 usable precision. Impostors park at `far * 0.45`, so they always sit inside the
 view and scale with it.
 
+## Planets differ from each other
+
+`PlanetProfile.from_seed()` gives each body a type (Rocky, Icy, Desert, Ocean)
+plus a palette, relief, noise frequency and a sea level. It is deterministic:
+the same seed always produces the same world, and the demo system picks seeds
+so its three planets land on three different types (otherwise diversity would
+be implemented but invisible).
+
+**An ocean is a real surface.** `sea_level` clamps the noise before it becomes a
+radius, so water is flat rather than paint over a bumpy floor, and because
+collision calls the same `surface_radius_at()`, the sea is landable. Colours
+below sea level come from `water_color`.
+
+The profile is used by both mesh generation (`colour_for(elevation)`) and the
+impostor material (`average_colour()`), so a distant world keeps its hue when
+it becomes a proxy.
+
 ## Distant bodies are scaled impostors
 
 Past `impostor_threshold` a body stops being drawn at its true position and is

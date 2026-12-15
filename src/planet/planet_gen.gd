@@ -145,7 +145,7 @@ static func _emit(
 	var elevation := 0.0
 	if not is_zero_approx(relief):
 		elevation = clampf((a.length() - terrain.radius) / relief, -1.0, 1.0)
-	_emit_with_normal(surface, a, b, c, outward, elevation_colour(elevation))
+	_emit_with_normal(surface, a, b, c, outward, terrain.profile.colour_for(elevation))
 
 
 ## Emits a triangle wound clockwise as seen from [param outward], which is what
@@ -174,12 +174,8 @@ static func _emit_with_normal(
 		surface.add_vertex(vertex)
 
 
-## Maps normalised elevation (-1 = basins, +1 = peaks) to a rock palette.
+## Maps normalised elevation (-1 = basins, +1 = peaks) to the default rocky
+## palette. Kept for callers that have no terrain to hand; terrain meshes use
+## their own profile.
 static func elevation_colour(elevation: float) -> Color:
-	var t := clampf((elevation + 1.0) * 0.5, 0.0, 1.0)
-	var low := Color(0.24, 0.23, 0.28)
-	var mid := Color(0.47, 0.44, 0.41)
-	var high := Color(0.78, 0.76, 0.72)
-	if t < 0.5:
-		return low.lerp(mid, t * 2.0)
-	return mid.lerp(high, (t - 0.5) * 2.0)
+	return PlanetProfile.default_profile().colour_for(elevation)

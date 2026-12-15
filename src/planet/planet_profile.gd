@@ -1,0 +1,125 @@
+class_name PlanetProfile
+extends RefCounted
+## What kind of world a planet is: its palette, its relief, and whether it has
+## oceans.
+##
+## Derived deterministically from the planet's seed, so a body always looks the
+## same for a given seed and different bodies look different.
+##
+## The profile feeds both rendering and collision: [member sea_level] flattens
+## the surface radius, so the ocean is a real surface you can land on rather
+## than a colour painted on a bumpy rock.
+
+const TYPE_ROCKY := "Rocky"
+const TYPE_ICY := "Icy"
+const TYPE_DESERT := "Desert"
+const TYPE_OCEAN := "Ocean"
+
+var type_name := TYPE_ROCKY
+
+var color_low := Color(0.24, 0.23, 0.28)
+var color_mid := Color(0.47, 0.44, 0.41)
+var color_high := Color(0.78, 0.76, 0.72)
+var water_color := Color(0.08, 0.20, 0.42)
+
+## Normalised elevation below which the surface is ocean, or -1 for no ocean.
+var sea_level := -1.0
+
+## Fraction of the radius that relief displaces the surface.
+var displacement := 0.02
+
+## Base noise frequency, and how many fractal octaves carry the detail.
+var frequency := 12.0
+var octaves := 5
+
+var slope_color := Color(0.30, 0.29, 0.33)
+
+
+static func default_profile() -> PlanetProfile:
+	return PlanetProfile.new()
+
+
+## Builds the profile for a body. The same seed always gives the same profile.
+static func from_seed(seed_value: int) -> PlanetProfile:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 2654435761 + 12345
+
+	var profile := PlanetProfile.new()
+	var roll := rng.randf()
+	if roll < 0.38:
+		profile._make_rocky(rng)
+	elif roll < 0.60:
+		profile._make_icy(rng)
+	elif roll < 0.80:
+		profile._make_desert(rng)
+	else:
+		profile._make_ocean(rng)
+	return profile
+
+
+func _make_rocky(rng: RandomNumberGenerator) -> void:
+	type_name = TYPE_ROCKY
+	var tint := rng.randf_range(-0.04, 0.04)
+	color_low = Color(0.24, 0.23, 0.28) + Color(tint, tint, tint)
+	color_mid = Color(0.47, 0.44, 0.41) + Color(tint, tint, tint)
+	color_high = Color(0.78, 0.76, 0.72)
+	displacement = rng.randf_range(0.018, 0.030)
+	frequency = rng.randf_range(10.0, 15.0)
+	octaves = 5
+	sea_level = -1.0
+
+
+func _make_icy(rng: RandomNumberGenerator) -> void:
+	type_name = TYPE_ICY
+	var tint := rng.randf_range(-0.03, 0.03)
+	color_low = Color(0.42, 0.52, 0.64) + Color(tint, tint, tint)
+	color_mid = Color(0.68, 0.78, 0.88)
+	color_high = Color(0.92, 0.96, 1.0)
+	displacement = rng.randf_range(0.012, 0.022)
+	frequency = rng.randf_range(8.0, 13.0)
+	octaves = 5
+	sea_level = -1.0
+
+
+func _make_desert(rng: RandomNumberGenerator) -> void:
+	type_name = TYPE_DESERT
+	var tint := rng.randf_range(-0.04, 0.04)
+	color_low = Color(0.42, 0.28, 0.17) + Color(tint, tint * 0.5, 0.0)
+	color_mid = Color(0.66, 0.46, 0.27)
+	color_high = Color(0.88, 0.75, 0.55)
+	displacement = rng.randf_range(0.015, 0.026)
+	frequency = rng.randf_range(11.0, 17.0)
+	octaves = 5
+	sea_level = -1.0
+
+
+func _make_ocean(rng: RandomNumberGenerator) -> void:
+	type_name = TYPE_OCEAN
+	color_low = Color(0.18, 0.30, 0.26)
+	color_mid = Color(0.38, 0.46, 0.34)
+	color_high = Color(0.72, 0.72, 0.66)
+	water_color = Color(0.06, 0.18, 0.38).lerp(Color(0.10, 0.28, 0.45), rng.randf())
+	displacement = rng.randf_range(0.016, 0.026)
+	frequency = rng.randf_range(8.0, 12.0)
+	octaves = 5
+	sea_level = rng.randf_range(0.05, 0.25)
+
+
+## Colour for a normalised elevation (-1 basin .. +1 peak). Below sea level
+## this is water, which is what makes an ocean read as an ocean.
+func colour_for(elevation: float) -> Color:
+	if sea_level >= 0.0 and elevation <= sea_level + 1e-4:
+		return water_color
+	var t := clampf((elevation + 1.0) * 0.5, 0.0, 1.0)
+	if t < 0.5:
+		return color_low.lerp(color_mid, t * 2.0)
+	return color_mid.lerp(color_high, (t - 0.5) * 2.0)
+
+
+## Rough representative colour, for impostors and anything that only needs one.
+func average_colour() -> Color:
+	return color_mid
+
+
+func _to_string() -> String:
+	return "PlanetProfile(%s)" % type_name

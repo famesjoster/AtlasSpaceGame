@@ -114,7 +114,9 @@ func _build_impostor(definition: CelestialBodyDef) -> MeshInstance3D:
 		material.emission = Color(1.0, 0.82, 0.48)
 		material.emission_energy_multiplier = 1.6
 	else:
-		material.albedo_color = PlanetGen.elevation_colour(0.15)
+		# Match the body's own palette so the impostor reads as the same world.
+		var profile := PlanetProfile.from_seed(definition.body_seed)
+		material.albedo_color = profile.average_colour()
 		material.roughness = 1.0
 		material.metallic_specular = 0.0
 
@@ -320,7 +322,9 @@ func _process(_delta: float) -> void:
 		status = "SPEED  %6.1f m/s (on foot)" % player.speed()
 
 	if nearest != null:
-		status += "\nNEAR   %s  %6.0f m" % [nearest.display_name, nearest.altitude_of(position)]
+		status += "\nNEAR   %s [%s]  %6.0f m" % [
+			nearest.display_name, nearest.kind, nearest.altitude_of(position)
+		]
 	else:
 		status += "\nNEAR   deep space"
 

@@ -19,6 +19,10 @@ extends Node3D
 
 @export var planet_radius := 40000.0
 @export var planet_seed := 1234
+
+## Derived from the seed unless set explicitly. Controls palette, relief and
+## whether the world has oceans.
+var profile: PlanetProfile
 @export var displacement := 0.02
 @export var noise_frequency := 12.0
 
@@ -43,9 +47,13 @@ func _ready() -> void:
 	if is_star:
 		# A star should read as a glowing sphere, not a lumpy rock.
 		displacement = 0.0
+	if profile == null:
+		profile = PlanetProfile.from_seed(planet_seed)
+	displacement = profile.displacement
+	noise_frequency = profile.frequency
 	_apply_material()
 	terrain = PlanetTerrain.new(
-		planet_seed, planet_radius, displacement, noise_frequency
+		planet_seed, planet_radius, displacement, noise_frequency, profile
 	)
 
 

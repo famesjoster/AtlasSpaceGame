@@ -30,6 +30,9 @@ var surface_gravity: float = 9.8
 ## Whether this body is a star. Stars are drawn emissive and host orbits.
 var is_star := false
 
+## Short description for the HUD: "Star", "Rocky planet", "Moon", ...
+var kind := "Body"
+
 
 func _init(
 	p_abs_pos: SpacePos,

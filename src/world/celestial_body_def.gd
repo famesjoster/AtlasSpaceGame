@@ -39,4 +39,10 @@ func to_massive_body() -> MassiveBody:
 	var body := MassiveBody.new(abs_pos, radius, influence_radius, display_name)
 	body.surface_gravity = surface_gravity
 	body.is_star = body_type == BodyType.STAR
+	if body.is_star:
+		body.kind = "Star"
+	elif body_type == BodyType.MOON:
+		body.kind = "Moon"
+	else:
+		body.kind = "%s planet" % PlanetProfile.from_seed(body_seed).type_name
 	return body

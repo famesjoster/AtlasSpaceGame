@@ -53,7 +53,8 @@ static func demo_system(seed_value: int) -> StarSystem:
 	var primary := CelestialBodyDef.new()
 	primary.display_name = "Terra Nova"
 	primary.body_type = CelestialBodyDef.BodyType.PLANET
-	primary.body_seed = seed_value
+	var used_types := {}
+	primary.body_seed = _seed_for_unused_type(seed_value, used_types)
 	primary.radius = 40000.0
 	primary.orbit_parent = system.star_index
 	primary.orbit_radius = 3000000.0
@@ -65,7 +66,7 @@ static func demo_system(seed_value: int) -> StarSystem:
 	var moon := CelestialBodyDef.new()
 	moon.display_name = "Sable"
 	moon.body_type = CelestialBodyDef.BodyType.MOON
-	moon.body_seed = seed_value + 1013
+	moon.body_seed = _seed_for_unused_type(seed_value + 1013, used_types)
 	moon.radius = 8000.0
 	moon.orbit_parent = 1
 	moon.orbit_radius = 260000.0
@@ -78,7 +79,7 @@ static func demo_system(seed_value: int) -> StarSystem:
 	var distant := CelestialBodyDef.new()
 	distant.display_name = "Ember"
 	distant.body_type = CelestialBodyDef.BodyType.PLANET
-	distant.body_seed = seed_value + 2026
+	distant.body_seed = _seed_for_unused_type(seed_value + 2026, used_types)
 	distant.radius = 3000.0
 	distant.orbit_parent = system.star_index
 	distant.orbit_radius = 6000000.0
@@ -105,6 +106,20 @@ static func demo_system(seed_value: int) -> StarSystem:
 	)
 	system.spawn_facing = to_primary
 	return system
+
+
+## Finds a seed near [param base_seed] whose planet type has not been used yet.
+## Without this the demo system can easily produce two Rocky worlds, and then
+## diversity is implemented but invisible.
+static func _seed_for_unused_type(base_seed: int, used_types: Dictionary) -> int:
+	for attempt in range(64):
+		var candidate := base_seed + attempt * 7919
+		var profile := PlanetProfile.from_seed(candidate)
+		if not used_types.has(profile.type_name):
+			used_types[profile.type_name] = true
+			return candidate
+	used_types[PlanetProfile.from_seed(base_seed).type_name] = true
+	return base_seed
 
 
 ## Resolves each body's position from its orbital elements. Parents must
