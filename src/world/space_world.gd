@@ -102,7 +102,9 @@ signal system_changed
 
 
 func _ready() -> void:
-	for argument in OS.get_cmdline_user_args():
+	# User args live after "--", but tools/run.sh forwards its arguments
+	# straight to Godot, so check the raw command line too.
+	for argument in OS.get_cmdline_user_args() + OS.get_cmdline_args():
 		if argument.begins_with("--life="):
 			life_abundance = float(argument.trim_prefix("--life="))
 	LifeProfile.abundance = life_abundance

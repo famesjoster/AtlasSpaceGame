@@ -68,6 +68,18 @@ primary's sunlit surface first:
 ./tools/screenshot.sh /tmp/onfoot.png 120 --on-foot
 ```
 
+## Testing aids
+
+```bash
+./tools/run.sh --life=10          # make life common (1.0 = normal)
+./tools/screenshot.sh /tmp/life.png 60 --life=10
+```
+
+`LifeProfile.abundance` multiplies how often a planet has life, and how far up
+the stage ladder it goes. The same flag reaches the world through both scripts:
+the runner's arguments are read directly, and the screenshot tool passes its
+extra arguments after `--`.
+
 ## Controls
 
 | Input | Action |
