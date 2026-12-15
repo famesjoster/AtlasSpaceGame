@@ -15,6 +15,7 @@ const SUITES = [
 	preload("res://tests/test_galaxy.gd"),
 	preload("res://tests/test_gravity.gd"),
 	preload("res://tests/test_player.gd"),
+	preload("res://tests/test_life.gd"),
 	preload("res://tests/test_navigation.gd"),
 	preload("res://tests/test_planet_gen.gd"),
 	preload("res://tests/test_atmosphere.gd"),

@@ -40,6 +40,9 @@ var gravity := 9.8
 ## The world's atmosphere, or a vacuum profile.
 var atmosphere: AtmosphereProfile = AtmosphereProfile.new()
 
+## The world's life.
+var life: LifeProfile = LifeProfile.new()
+
 ## Whether the world has a ring system, and its colour.
 var has_rings := false
 var ring_colour := Color(0.72, 0.68, 0.62)
@@ -66,6 +69,11 @@ static func from_seed(seed_value: int) -> PlanetProfile:
 		profile._make_desert(rng)
 	else:
 		profile._make_ocean(rng)
+	profile.life = LifeProfile.from_seed(seed_value, profile.type_name)
+	if profile.life.has_vegetation():
+		# Vegetated land shifts green; water and the base palette stay.
+		profile.color_mid = profile.color_mid.lerp(profile.life.vegetation_colour(), 0.7)
+		profile.color_low = profile.color_low.lerp(profile.life.vegetation_colour() * 0.8, 0.4)
 	return profile
 
 

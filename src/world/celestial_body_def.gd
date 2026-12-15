@@ -48,6 +48,7 @@ func to_massive_body() -> MassiveBody:
 	# what you see, what holds you down and what tints the sky all agree.
 	var profile := PlanetProfile.from_seed(body_seed)
 	body.atmosphere = profile.atmosphere
+	body.life = profile.life
 	if body.surface_gravity <= 0.0:
 		body.surface_gravity = profile.surface_gravity_for(radius)
 	if body_type == BodyType.MOON:

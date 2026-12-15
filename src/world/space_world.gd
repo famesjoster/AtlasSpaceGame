@@ -10,6 +10,11 @@ const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 ## Seed for the demo system. Changing it moves the companion bodies.
 @export var system_seed := 2026
 
+## Life prevalence multiplier. 1.0 is the intended world (most worlds barren);
+## raised while developing so interesting worlds are common. Override per run
+## with --life=N.
+@export var life_abundance := 1.0
+
 ## Collision radius of the ship, metres.
 @export var ship_radius := 12.0
 
@@ -97,6 +102,11 @@ signal system_changed
 
 
 func _ready() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--life="):
+			life_abundance = float(argument.trim_prefix("--life="))
+	LifeProfile.abundance = life_abundance
+
 	galaxy = Galaxy.generate(500, system_seed)
 	_build_star_markers()
 	_load_system(0)
@@ -606,6 +616,8 @@ func _process(_delta: float) -> void:
 	else:
 		status += "\nSTATE  FLIGHT"
 
+	if nearest != null and nearest.life != null and not nearest.is_star:
+		status += "\nLIFE   %s" % nearest.life.stage_name()
 	status += _navigation_lines(position)
 	status += "\nORIGIN %s" % frame.origin.to_string()
 	readout.text = status

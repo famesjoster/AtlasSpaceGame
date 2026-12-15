@@ -37,6 +37,9 @@ var kind := "Body"
 ## airless bodies.
 var atmosphere: AtmosphereProfile
 
+## The body's life, derived from the planet profile.
+var life: LifeProfile
+
 
 func _init(
 	p_abs_pos: SpacePos,
