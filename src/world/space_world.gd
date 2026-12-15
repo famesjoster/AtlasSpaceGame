@@ -70,9 +70,14 @@ var star_markers: Array[MeshInstance3D] = []
 ## Distance from the star at which the ship leaves the system.
 const ESCAPE_DISTANCE := 2.0e8
 
-## Exponential speed ramp as the ship leaves a system: base * exp(distance/scale).
+## Exponential speed ramp as the ship leaves a system. It only begins beyond
+## ESCAPE_START - the outermost orbit - and is suppressed while any body is
+## still constraining speed, so a planet's gravity well still slows you down.
+## With base 100 km/s and a 1e6 m scale the ramp reaches the interstellar
+## ceiling about ten seconds after it starts.
 const ESCAPE_BASE_SPEED := 1.0e5
-const ESCAPE_SCALE := 2.0e7
+const ESCAPE_SCALE := 1.0e6
+const ESCAPE_START := 4.0e6
 
 ## Speed ceiling in interstellar space.
 const INTERSTELLAR_SPEED := 5.0e15
@@ -179,6 +184,12 @@ func _enter_interstellar() -> void:
 		impostor.visible = false
 	for marker in star_markers:
 		marker.visible = true
+	# Hide the decorative sky in interstellar space so the galaxy stars are
+	# the only stars you see - what you see is what you can fly to.
+	var environment: Environment = $WorldEnvironment.environment
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color.BLACK
+	environment.sky = null
 
 
 ## Arrives at galaxy star [param index] and loads its system.
@@ -244,15 +255,21 @@ func _physics_process(delta: float) -> void:
 	if piloting:
 		var ship_input := Controls.read_ship_input()
 		if mode == Mode.SYSTEM:
-			ship.local_speed_limit = FlightRules.speed_limit(ship.abs_pos, bodies)
-			# Outside a body's influence the ceiling ramps up exponentially with
-			# distance from the star, so flying outward accelerates into a jump.
+			var body_limit := FlightRules.speed_limit(ship.abs_pos, bodies)
+			ship.local_speed_limit = body_limit
+			# In open space, past the outermost orbit, the ceiling ramps up
+			# exponentially with distance from the star. Suppressed whenever a
+			# body is constraining flight, so planets still slow you down.
 			var star_position: SpacePos = system.bodies[system.star_index].abs_pos
 			var star_distance := ship.abs_pos.distance_to(star_position)
-			var ramp := ESCAPE_BASE_SPEED * exp(star_distance / ESCAPE_SCALE)
-			ship.local_speed_limit = maxf(
-				ship.local_speed_limit, minf(ramp, INTERSTELLAR_SPEED)
-			)
+			if (
+				body_limit >= FlightRules.OPEN_SPACE_SPEED
+				and star_distance > ESCAPE_START
+			):
+				var ramp := ESCAPE_BASE_SPEED * exp(
+					(star_distance - ESCAPE_START) / ESCAPE_SCALE
+				)
+				ship.local_speed_limit = maxf(body_limit, minf(ramp, INTERSTELLAR_SPEED))
 		else:
 			ship.local_speed_limit = INTERSTELLAR_SPEED
 
@@ -304,14 +321,28 @@ func _update_mode(_delta: float) -> void:
 			_enter_interstellar()
 		return
 
-	for marker in star_markers:
-		marker.position = frame.localize(
-			galaxy.stars[star_markers.find(marker)].position
+	# Galaxy stars are drawn at a fixed distance in front of the camera,
+	# scaled by their true distance: this keeps every coordinate small (no
+	# huge camera range, which used to blow up the renderer's light culler)
+	# while preserving each star's direction and relative brightness.
+	var view_distance := ship_camera.far * 0.45
+	for index in range(galaxy.stars.size()):
+		var star: Galaxy.Star = galaxy.stars[index]
+		var to_star := Vector3(
+			star.position.x - ship.abs_pos.x,
+			star.position.y - ship.abs_pos.y,
+			star.position.z - ship.abs_pos.z
 		)
-		var distance := galaxy.stars[star_markers.find(marker)].position.distance_to(ship.abs_pos)
-		# Keep each star a visible point of light at any distance.
-		var scale := maxf(distance * 0.02, 1.0e10)
-		marker.scale = Vector3.ONE * scale
+		var marker := star_markers[index]
+		if to_star.length_squared() < 1e-6:
+			marker.visible = false
+			continue
+		marker.visible = true
+		marker.position = player.position + to_star.normalized() * view_distance
+		# A point of light: fixed angular size, so it does not grow to a wall
+		# as you approach.
+		var angular := 0.0035
+		marker.scale = Vector3.ONE * (view_distance * angular)
 
 	if not _arrival_armed:
 		if ship.abs_pos.distance_to(galaxy.stars[current_system_index].position) > ARRIVAL_DISTANCE * 2.0:
@@ -348,9 +379,10 @@ func _update_camera_range() -> void:
 	var far := 60000.0
 	var near := 0.5
 	if mode == Mode.INTERSTELLAR:
-		# Galactic range: star markers sit tens of petametres away.
-		far = 5.0e17
-		near = 1.0e7
+		# Markers are drawn in scaled space at 0.45x far, so the camera range
+		# stays ordinary and all coordinates stay small.
+		far = 60000.0
+		near = 0.5
 	elif body != null:
 		var altitude := maxf(body.altitude_of(position), 1.0)
 		var horizon := sqrt(2.0 * body.radius * altitude)
