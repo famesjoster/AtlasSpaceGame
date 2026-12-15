@@ -71,6 +71,9 @@ func _ready() -> void:
 		await _check_visibility(world, ship, bodies, failures)
 
 	if failures.is_empty():
+		await _check_landed_visibility(world, ship, bodies, failures)
+
+	if failures.is_empty():
 		# The meshes on screen and the patch set collision uses must be the
 		# same set, or the player lands on a planet nobody can see.
 		for index in range(bodies.size()):
@@ -102,6 +105,41 @@ func _ready() -> void:
 		get_tree().quit(1)
 
 
+## Index of the first rocky body - the star, when present, is not landable.
+func _planet_index(bodies: Array) -> int:
+	for index in range(bodies.size()):
+		var body: MassiveBody = bodies[index]
+		if not body.is_star:
+			return index
+	return 0
+
+
+## Standing on a planet, that planet must be drawn as its real mesh. The
+## impostor rule once compared the camera-to-centre distance against the far
+## plane, which made the planet underfoot an impostor: the ground vanished and
+## collision kept using terrain that was no longer drawn.
+func _check_landed_visibility(
+	world: Node, ship: ShipFlight, bodies: Array, failures: PackedStringArray
+) -> void:
+	var primary: MassiveBody = bodies[_planet_index(bodies)]
+	var up := Vector3(0.0, 0.0, 1.0)
+	var altitude := 100.0
+	ship.abs_pos = SpacePos.new(
+		primary.abs_pos.x,
+		primary.abs_pos.y,
+		primary.abs_pos.z + primary.surface_radius_towards(up) + altitude
+	)
+	ship.velocity = Vector3.ZERO
+	for _frame in range(4):
+		await get_tree().physics_frame
+
+	var index := _planet_index(bodies)
+	if world.impostors[index].visible:
+		failures.append("the planet underfoot is drawn as an impostor")
+	if not world.body_nodes[index].visible:
+		failures.append("the planet underfoot is not drawn at all")
+
+
 ## Moves the ship through a range of distances and checks that every body is
 ## always drawable: either its real mesh, within the camera's far plane, or a
 ## visible impostor.
@@ -111,7 +149,7 @@ func _ready() -> void:
 func _check_visibility(
 	world: Node, ship: ShipFlight, bodies: Array, failures: PackedStringArray
 ) -> void:
-	var primary: MassiveBody = bodies[0]
+	var primary: MassiveBody = bodies[_planet_index(bodies)]
 	var away := Vector3(primary.abs_pos.x, primary.abs_pos.y, primary.abs_pos.z)
 	if away.length_squared() < 1e-6:
 		away = Vector3(0.0, 0.0, 1.0)
@@ -157,7 +195,7 @@ func _check_visibility(
 func _check_landing(
 	world: Node, ship: ShipFlight, bodies: Array, failures: PackedStringArray
 ) -> void:
-	var primary: MassiveBody = bodies[0]
+	var primary: MassiveBody = bodies[_planet_index(bodies)]
 	var up := Vector3(0.0, 0.0, 1.0)
 	var start := primary.surface_radius_towards(up) + 60.0
 

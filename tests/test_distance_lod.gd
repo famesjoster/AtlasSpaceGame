@@ -64,11 +64,23 @@ func _test_threshold() -> void:
 		"a big body is not proxied early"
 	)
 	# ...but never past the far plane, or it is clipped and invisible.
-	# A 40 km planet is proxied only at 320 km on size; at 100 km with a
-	# 60 km far plane it is already near clipping and must be a proxy.
+	# A 40 km planet is proxied only at 320 km on size; at 100 km from its
+	# centre with a 60 km far plane its surface is still 60 km away, inside the
+	# plane, so it stays a real mesh.
+	assert_false(
+		DistanceLOD.should_use_impostor(60000.0, 40000.0, 30000.0, 60000.0),
+		"a large body whose surface is still inside the far plane keeps its mesh"
+	)
+	# Once its surface is past 0.8x the far plane it must become a proxy.
 	assert_true(
-		DistanceLOD.should_use_impostor(100000.0, 40000.0, 30000.0, 60000.0),
-		"a body near the far plane becomes a proxy before it can be clipped"
+		DistanceLOD.should_use_impostor(200000.0, 40000.0, 30000.0, 60000.0),
+		"a body whose surface is past the far plane is proxied"
+	)
+	# The planet you are standing on: centre 40 km away, radius 40 km, far
+	# 60 km. Its surface is right under you, so it must not be an impostor.
+	assert_false(
+		DistanceLOD.should_use_impostor(40100.0, 40000.0, 30000.0, 60000.0),
+		"the planet underfoot is never an impostor"
 	)
 
 

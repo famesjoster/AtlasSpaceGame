@@ -323,7 +323,7 @@ func _process(_delta: float) -> void:
 
 	if nearest != null:
 		status += "\nNEAR   %s [%s]  %6.0f m" % [
-			nearest.display_name, nearest.kind, nearest.altitude_of(position)
+			nearest.display_name, nearest.kind, nearest.altitude_above_surface(position)
 		]
 	else:
 		status += "\nNEAR   deep space"

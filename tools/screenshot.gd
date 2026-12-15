@@ -65,9 +65,9 @@ func _look_at_star(world: Node) -> void:
 ## Parks the ship well beyond the camera's far plane, to check that a body is
 ## still visible as a scaled impostor rather than culled away.
 func _place_far(world: Node) -> void:
-	if world.bodies.is_empty():
+	var primary := _landable(world)
+	if primary == null:
 		return
-	var primary: MassiveBody = world.bodies[0]
 	var ship: ShipFlight = world.ship
 	ship.abs_pos = SpacePos.new(
 		primary.abs_pos.x,
@@ -85,10 +85,18 @@ func _place_far(world: Node) -> void:
 ## Lands on the sunlit hemisphere: the sun is fixed in world space, so landing
 ## at a fixed point such as the +Z pole can put the camera on the night side
 ## where the ground is nearly black.
+## First landable body: the star is a body but not somewhere to stand.
+func _landable(world: Node) -> MassiveBody:
+	for body: MassiveBody in world.bodies:
+		if not body.is_star:
+			return body
+	return null
+
+
 func _place_on_surface(world: Node) -> void:
-	if world.bodies.is_empty():
+	var primary := _landable(world)
+	if primary == null:
 		return
-	var primary: MassiveBody = world.bodies[0]
 	var ship: ShipFlight = world.ship
 
 	# A DirectionalLight3D shines along -Z of its basis, so +Z points at it.

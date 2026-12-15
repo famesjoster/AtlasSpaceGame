@@ -45,15 +45,21 @@ static func impostor_transform(to_body: Vector3, body_radius: float, view_distan
 ## Two independent reasons to switch:
 ##
 ## - The body is small in view (`distance > max(threshold, radius * 8)`).
-## - The body is anywhere near the camera's far plane. This one is essential:
-##   the far plane follows the nearest body's horizon and can be as small as
-##   60 km, while `radius * 8` for a 40 km planet is 320 km. A body between
-##   those two distances would be handed its real mesh back and then clipped,
-##   so it vanished until the far plane grew to include it. That was the
-##   "planet disappears when you fly away" bug.
+## - The body is beyond the camera's far plane. The far plane follows the
+##   nearest body's horizon and can be as small as 60 km, while `radius * 8`
+##   for a 40 km planet is 320 km, so a body between those two distances was
+##   handed its real mesh back and then clipped: the "planet disappears when
+##   you fly away" bug.
+##
+## The second test uses the distance to the body's *surface* (distance -
+## radius), not to its centre. Using the centre made a planet you are standing
+## on an impostor: its centre is a whole radius away, which exceeds 0.6x a
+## 60 km far plane, so the ground vanished and collision kept using the real
+## terrain underneath - landing appeared to fail and the altimeter went
+## negative.
 static func should_use_impostor(
 	distance: float, body_radius: float, threshold: float, far_plane: float = 0.0
 ) -> bool:
-	if far_plane > 0.0 and distance > far_plane * 0.6:
+	if far_plane > 0.0 and distance - body_radius > far_plane * 0.8:
 		return true
 	return distance > maxf(threshold, body_radius * 8.0)

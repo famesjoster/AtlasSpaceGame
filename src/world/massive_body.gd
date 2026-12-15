@@ -59,6 +59,22 @@ func altitude_of(position: SpacePos) -> float:
 	return distance_from(position) - radius
 
 
+## Height above the surface actually drawn at [param position], in metres.
+##
+## Unlike [method altitude_of] this accounts for terrain and sea level, so a
+## ship resting on the ground reads about ship_radius rather than a negative
+## number whenever it is standing in a basin below the mean radius.
+func altitude_above_surface(position: SpacePos) -> float:
+	var dx := position.x - abs_pos.x
+	var dy := position.y - abs_pos.y
+	var dz := position.z - abs_pos.z
+	var distance := sqrt(dx * dx + dy * dy + dz * dz)
+	if distance <= 0.0:
+		return -surface_radius_towards(Vector3.UP)
+	var direction := Vector3(dx / distance, dy / distance, dz / distance)
+	return distance - surface_radius_towards(direction)
+
+
 ## Gravitational acceleration at [param position], pointing toward the
 ## body's centre. Inverse-square, measured against the mean radius, and zero
 ## beyond the influence radius so distant bodies cannot tug the ship.
