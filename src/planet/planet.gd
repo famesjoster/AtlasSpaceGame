@@ -131,13 +131,19 @@ var _vegetation_root: Node3D
 var _vegetation_center := Vector3.ZERO
 var _vegetation_built := false
 
-const VEGETATION_RADIUS := 220.0
-const VEGETATION_COUNT := 140
-const VEGETATION_REFRESH := 70.0
+## Size of a vegetation cell, metres. Trees belong to cells, not to the camera.
+const VEGETATION_CELL := 40.0
+## How many cells around the camera's surface point are considered.
+const VEGETATION_RANGE := 5
+## Rebuild when the camera has moved this far (a little over one cell).
+const VEGETATION_REFRESH := 30.0
 
 
-## Rebuilds the plant field around [param camera_local] when the camera has
-## moved far enough that the current field would be left behind.
+## Rebuilds the tree field around [param camera_local].
+##
+## Trees are placed per world-space cell, hashed from the cell's coordinates
+## and the planet seed. Two cameras near the same cell therefore see the same
+## tree in the same place; moving only changes which cells are included.
 func update_vegetation(camera_local: Vector3) -> void:
 	if _vegetation_root == null or profile == null or not profile.life.has_vegetation():
 		return
@@ -154,33 +160,45 @@ func _rebuild_vegetation(camera_local: Vector3) -> void:
 	if terrain == null or camera_local.length_squared() < 1e-9:
 		return
 
-	var centre_dir := camera_local.normalized()
-	var tangent_a := centre_dir.cross(Vector3.UP)
-	if tangent_a.length_squared() < 1e-6:
-		tangent_a = centre_dir.cross(Vector3.RIGHT)
-	tangent_a = tangent_a.normalized()
-	var tangent_b := centre_dir.cross(tangent_a).normalized()
+	var camera_dir := camera_local.normalized()
+	var surface_dir := camera_dir
+	var base_point := surface_dir * terrain.surface_radius_at(surface_dir)
+	var base_cell := Vector3i(
+		floori(base_point.x / VEGETATION_CELL),
+		floori(base_point.y / VEGETATION_CELL),
+		floori(base_point.z / VEGETATION_CELL)
+	)
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = planet_seed * 31 + 7
 	var transforms: Array = []
-	for _index in range(VEGETATION_COUNT):
-		var angle := rng.randf() * TAU
-		var distance := VEGETATION_RADIUS * sqrt(rng.randf())
-		var offset := tangent_a * cos(angle) * distance + tangent_b * sin(angle) * distance
-		var dir := (centre_dir * planet_radius + offset).normalized()
+	for dx in range(-VEGETATION_RANGE, VEGETATION_RANGE + 1):
+		for dy in range(-VEGETATION_RANGE, VEGETATION_RANGE + 1):
+			for dz in range(-VEGETATION_RANGE, VEGETATION_RANGE + 1):
+				var cell := base_cell + Vector3i(dx, dy, dz)
+				# Only cells straddling the surface shell can hold a tree.
+				var centre := Vector3(
+					float(cell.x) + 0.5, float(cell.y) + 0.5, float(cell.z) + 0.5
+				) * VEGETATION_CELL
+				var radial := centre.length()
+				if absf(radial - planet_radius) > VEGETATION_CELL * 1.2:
+					continue
 
-		# Trees only on land: skip anything at or below sea level.
-		var height := terrain.elevation_at(dir)
-		if profile.sea_level >= 0.0 and height <= profile.sea_level * planet_radius * profile.displacement:
-			continue
+				# Stable per-cell randomness: the same cell always gives the
+				# same tree.
+				var hash_value := _cell_hash(cell.x, cell.y, cell.z, planet_seed)
+				if hash_value < 0.25:
+					continue
+				var dir := centre.normalized()
+				var height := terrain.elevation_at(dir)
+				if profile.sea_level >= 0.0 and height <= profile.sea_level * planet_radius * profile.displacement:
+					continue
 
-		var surface := terrain.surface_radius_at(dir)
-		var point := dir * surface
-		var yaw := rng.randf() * TAU
-		var basis := _radial_basis(dir, yaw)
-		var scale := rng.randf_range(0.6, 1.5)
-		transforms.append(Transform3D(basis.scaled(Vector3.ONE * scale), point))
+				var surface := terrain.surface_radius_at(dir)
+				var point := dir * surface
+				var yaw := fposmod(hash_value * 97.0, 1.0) * TAU
+				var scale := 0.6 + fposmod(hash_value * 37.0, 1.0) * 0.9
+				transforms.append(Transform3D(
+					_radial_basis(dir, yaw).scaled(Vector3.ONE * scale), point
+				))
 
 	if transforms.is_empty():
 		return
@@ -202,6 +220,14 @@ func _rebuild_vegetation(camera_local: Vector3) -> void:
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vegetation_root.add_child(node)
+
+
+## Deterministic hash of a cell and the planet seed, in 0..1.
+func _cell_hash(x: int, y: int, z: int, seed_value: int) -> float:
+	var h := (int(x) * 73856093) ^ (int(y) * 19349663) ^ (int(z) * 83492791) ^ (seed_value * 2654435761)
+	h = (h ^ (h >> 13)) * 1274126177
+	h = h ^ (h >> 16)
+	return float(absi(h) % 1000000) / 1000000.0
 
 
 ## Basis whose +Y is the local radial direction, yawed around it.
@@ -230,11 +256,9 @@ func _make_tree_mesh() -> ArrayMesh:
 		var p0 := Vector3(cos(a0), 0.0, sin(a0))
 		var p1 := Vector3(cos(a1), 0.0, sin(a1))
 
-		# Trunk quad.
 		_add_quad(surface, p0 * trunk_radius, p1 * trunk_radius,
 			p1 * trunk_radius + Vector3.UP * trunk_top, p0 * trunk_radius + Vector3.UP * trunk_top,
 			Color(0.30, 0.22, 0.15), p0)
-		# Canopy cone side.
 		_add_triangle(surface, p0 * canopy_radius + Vector3.UP * canopy_base,
 			p1 * canopy_radius + Vector3.UP * canopy_base, Vector3.UP * canopy_top,
 			Color(0.18, 0.38, 0.16), p0)
