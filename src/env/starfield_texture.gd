@@ -23,6 +23,44 @@ const STAR_COUNT := 2400
 const POLAR_LIMIT := 0.99
 
 
+## Direction -> equirectangular texture coordinate, in 0..1.
+static func direction_to_uv(direction: Vector3) -> Vector2:
+	var dir := direction.normalized()
+	var u := atan2(dir.z, dir.x) / TAU + 0.5
+	var v := acos(clampf(dir.y, -1.0, 1.0)) / PI
+	return Vector2(u, v)
+
+
+## Builds the sky for a system from the galaxy catalogue: every star in the
+## galaxy is drawn in its true direction as seen from [param observer]. The
+## stars in the sky are therefore the stars you can jump to.
+static func from_galaxy(galaxy: Galaxy, observer: SpacePos) -> ImageTexture:
+	var image := Image.create(WIDTH, HEIGHT, false, Image.FORMAT_RGBA8)
+	image.fill(Color.BLACK)
+
+	for star: Galaxy.Star in galaxy.stars:
+		var dx := star.position.x - observer.x
+		var dy := star.position.y - observer.y
+		var dz := star.position.z - observer.z
+		var distance := sqrt(dx * dx + dy * dy + dz * dz)
+		if distance <= 0.0:
+			continue
+
+		var uv := direction_to_uv(Vector3(dx, dy, dz) / distance)
+		var x := int(uv.x * WIDTH) % WIDTH
+		var y := int(uv.y * (HEIGHT - 1))
+
+		# Nearby stars are brighter. The reference distance is the galactic
+		# spacing, so a neighbour is near full brightness and a far star dims.
+		var brightness := clampf(Galaxy.SPACING * 0.8 / distance, 0.35, 1.0)
+		var colour := star.colour * brightness
+		_plot(image, x, y, colour)
+		_plot(image, posmod(x + 1, WIDTH), y, colour * 0.5)
+		_plot(image, x, clampi(y + 1, 0, HEIGHT - 1), colour * 0.5)
+
+	return ImageTexture.create_from_image(image)
+
+
 ## Builds a star texture. The same [param seed_value] always produces the same
 ## image, so a system's sky is reproducible.
 static func generate(seed_value: int, star_count: int = STAR_COUNT) -> ImageTexture:

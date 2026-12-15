@@ -89,7 +89,7 @@ signal system_changed
 
 
 func _ready() -> void:
-	galaxy = Galaxy.generate(40, system_seed)
+	galaxy = Galaxy.generate(500, system_seed)
 	_build_star_markers()
 	_load_system(0)
 	_apply_sky()
@@ -210,7 +210,11 @@ func _enter_system(index: int) -> void:
 func _apply_sky() -> void:
 	var sky := Sky.new()
 	var material := PanoramaSkyMaterial.new()
-	material.panorama = StarfieldTexture.generate(system.system_seed)
+	# The sky is the galaxy catalogue seen from this system's star, so what you
+	# see is what you can jump to.
+	material.panorama = StarfieldTexture.from_galaxy(
+		galaxy, galaxy.stars[current_system_index].position
+	)
 	sky.sky_material = material
 
 	var environment: Environment = $WorldEnvironment.environment
