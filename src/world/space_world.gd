@@ -454,6 +454,9 @@ func _update_detail_levels() -> void:
 		if impostors[index].visible:
 			continue
 		body_nodes[index].update_lod(viewer, threshold)
+		body_nodes[index].update_vegetation(
+			frame.localize(viewer) - body_nodes[index].position
+		)
 
 
 func active_position() -> SpacePos:
