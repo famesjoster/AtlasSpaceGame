@@ -417,7 +417,9 @@ func _update_camera_range() -> void:
 	ship_camera.near = near
 	if player.camera != null:
 		player.camera.far = far
-		player.camera.near = near
+		# Inside the cabin the walls are a few metres away; a near plane derived
+		# from altitude (up to 200 m) clips them out of view.
+		player.camera.near = 0.05 if in_cabin else near
 
 	impostor_distance = far * 0.45
 

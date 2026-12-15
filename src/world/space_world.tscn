@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://src/world/space_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://src/ship/ship_flight.gd" id="2_ship"]
@@ -37,6 +37,18 @@ size = Vector3(6.4, 0.12, 13.0)
 
 [sub_resource type="BoxMesh" id="BoxMesh_console"]
 size = Vector3(1.6, 0.9, 0.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_back_wall"]
+size = Vector3(6.4, 2.8, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_front_low"]
+size = Vector3(6.4, 0.9, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_front_high"]
+size = Vector3(6.4, 0.7, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_front_side"]
+size = Vector3(2.0, 1.2, 0.12)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_haze"]
 shader = ExtResource("haze_shader")
@@ -90,6 +102,36 @@ cast_shadow = 0
 mesh = SubResource("BoxMesh_console")
 material_override = SubResource("Material_interior")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.7, -5.6)
+
+[node name="BackWall" type="MeshInstance3D" parent="Ship/Interior"]
+cast_shadow = 0
+mesh = SubResource("BoxMesh_back_wall")
+material_override = SubResource("Material_interior")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6.5)
+
+[node name="FrontLow" type="MeshInstance3D" parent="Ship/Interior"]
+cast_shadow = 0
+mesh = SubResource("BoxMesh_front_low")
+material_override = SubResource("Material_interior")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.95, -6.5)
+
+[node name="FrontHigh" type="MeshInstance3D" parent="Ship/Interior"]
+cast_shadow = 0
+mesh = SubResource("BoxMesh_front_high")
+material_override = SubResource("Material_interior")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, -6.5)
+
+[node name="FrontLeft" type="MeshInstance3D" parent="Ship/Interior"]
+cast_shadow = 0
+mesh = SubResource("BoxMesh_front_side")
+material_override = SubResource("Material_interior")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0.1, -6.5)
+
+[node name="FrontRight" type="MeshInstance3D" parent="Ship/Interior"]
+cast_shadow = 0
+mesh = SubResource("BoxMesh_front_side")
+material_override = SubResource("Material_interior")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.1, -6.5)
 
 [node name="Camera3D" type="Camera3D" parent="Ship"]
 near = 0.5
