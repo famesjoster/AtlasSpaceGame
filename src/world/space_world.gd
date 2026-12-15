@@ -83,7 +83,7 @@ const ESCAPE_START := 4.0e6
 const INTERSTELLAR_SPEED := 5.0e15
 
 ## Distance at which arriving at a star loads its system.
-const ARRIVAL_DISTANCE := 5.0e14
+const ARRIVAL_DISTANCE := 5.0e13
 
 signal system_changed
 
@@ -546,9 +546,41 @@ func _process(_delta: float) -> void:
 	readout.text = status
 
 
+## In warp space the system's bodies are meaningless; list the nearest galaxy
+## stars instead so NAV actually helps navigate.
+func _galaxy_navigation_lines(position: SpacePos) -> String:
+	var entries: Array = []
+	for star: Galaxy.Star in galaxy.stars:
+		entries.append({"star": star, "distance": position.distance_to(star.position)})
+	entries.sort_custom(func(a, b): return a["distance"] < b["distance"])
+
+	var orientation := ship.basis if piloting else player.basis
+	var forward := -orientation.z
+	var right := orientation.x
+
+	var text := "\nNAV"
+	for index in range(mini(3, entries.size())):
+		var entry: Dictionary = entries[index]
+		var star: Galaxy.Star = entry["star"]
+		var to_star := Vector3(
+			star.position.x - position.x,
+			star.position.y - position.y,
+			star.position.z - position.z
+		)
+		var bearing := Navigation.horizontal_bearing(forward, right, to_star)
+		text += "\n  %-12s %9s  %s" % [
+			star.display_name,
+			Navigation.format_distance(entry["distance"]),
+			Navigation.describe(bearing),
+		]
+	return text
+
+
 ## A short list of the nearest bodies with distance and rough direction, so
 ## bodies that have been culled past the draw distance can still be found.
 func _navigation_lines(position: SpacePos) -> String:
+	if mode == Mode.INTERSTELLAR and galaxy != null:
+		return _galaxy_navigation_lines(position)
 	if bodies.is_empty():
 		return "\nNAV    deep space"
 
