@@ -49,11 +49,45 @@ var grounded := false
 ## True while the pilot is in the seat; false when on foot.
 var piloting := true
 
+enum Mode { SYSTEM, INTERSTELLAR }
+
+## Whether the ship is inside a star system or in interstellar space.
+var mode := Mode.SYSTEM
+
+## Arrival is armed only once the ship has left the star it departed from;
+## otherwise entering interstellar space immediately "arrives" back at it.
+var _arrival_armed := false
+
+## The seeded galaxy of reachable stars.
+var galaxy: Galaxy
+
+## Index into [member galaxy] of the system currently loaded.
+var current_system_index := 0
+
+## Markers drawn for galaxy stars while in interstellar mode.
+var star_markers: Array[MeshInstance3D] = []
+
+## Distance from the star at which the ship leaves the system.
+const ESCAPE_DISTANCE := 2.0e8
+
+## Exponential speed ramp as the ship leaves a system: base * exp(distance/scale).
+const ESCAPE_BASE_SPEED := 1.0e5
+const ESCAPE_SCALE := 2.0e7
+
+## Speed ceiling in interstellar space.
+const INTERSTELLAR_SPEED := 5.0e15
+
+## Distance at which arriving at a star loads its system.
+const ARRIVAL_DISTANCE := 5.0e14
+
+signal system_changed
+
 
 func _ready() -> void:
-	system = StarSystem.demo_system(system_seed)
+	galaxy = Galaxy.generate(40, system_seed)
+	_build_star_markers()
+	_load_system(0)
 	_apply_sky()
-	_build_bodies()
 
 	ship.abs_pos = system.spawn_position.copy()
 	ship.velocity = Vector3.ZERO
@@ -68,6 +102,95 @@ func _ready() -> void:
 	player.camera.current = false
 
 
+## Loads galaxy star [param index] as the current system.
+func _load_system(index: int) -> void:
+	current_system_index = index
+	var star := galaxy.stars[index]
+	system = StarSystem.demo_system(star.system_seed)
+	_build_bodies()
+	ship.abs_pos = system.spawn_position.copy()
+	ship.velocity = Vector3.ZERO
+	if not system.spawn_facing.is_zero_approx():
+		ship.basis = Basis.looking_at(system.spawn_facing.normalized(), Vector3.UP)
+	player.abs_pos = ship.abs_pos.copy()
+	player.velocity = Vector3.ZERO
+	frame.rebase_to(ship.abs_pos)
+
+
+## Clears the previous system's visuals and rebuilds for the current one.
+func _build_bodies() -> void:
+	for node in body_nodes:
+		node.queue_free()
+	for impostor in impostors:
+		impostor.queue_free()
+	body_nodes.clear()
+	bodies.clear()
+	impostors.clear()
+	for definition: CelestialBodyDef in system.bodies:
+		var node = PLANET_SCENE.instantiate()
+		node.planet_radius = definition.radius
+		node.planet_seed = definition.body_seed
+		node.is_star = definition.body_type == CelestialBodyDef.BodyType.STAR
+		node.abs_pos = definition.abs_pos
+		add_child(node)
+		var body := definition.to_massive_body()
+		body.terrain = node.terrain
+		body_nodes.append(node)
+		bodies.append(body)
+		impostors.append(_build_impostor(definition))
+
+
+func _build_star_markers() -> void:
+	for star in galaxy.stars:
+		var mesh := SphereMesh.new()
+		mesh.radius = 1.0
+		mesh.height = 2.0
+		mesh.radial_segments = 8
+		mesh.rings = 4
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = star.colour
+		material.emission_enabled = true
+		material.emission = star.colour
+		var marker := MeshInstance3D.new()
+		marker.mesh = mesh
+		marker.material_override = material
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.visible = false
+		add_child(marker)
+		star_markers.append(marker)
+
+
+## Leaves the current system for the galactic map, keeping the ship's offset
+## from the system's star so the transition has no jump in position.
+func _enter_interstellar() -> void:
+	if mode == Mode.INTERSTELLAR:
+		return
+	mode = Mode.INTERSTELLAR
+	_arrival_armed = false
+	var origin := galaxy.stars[current_system_index].position
+	ship.abs_pos = ship.abs_pos.moved_by(origin)
+	player.abs_pos = ship.abs_pos.copy()
+	frame.rebase_to(ship.abs_pos)
+
+	for node in body_nodes:
+		node.visible = false
+	for impostor in impostors:
+		impostor.visible = false
+	for marker in star_markers:
+		marker.visible = true
+
+
+## Arrives at galaxy star [param index] and loads its system.
+func _enter_system(index: int) -> void:
+	mode = Mode.SYSTEM
+	for marker in star_markers:
+		marker.visible = false
+	_load_system(index)
+	_apply_sky()
+	system_changed.emit()
+
+
 func _apply_sky() -> void:
 	var sky := Sky.new()
 	var material := PanoramaSkyMaterial.new()
@@ -77,25 +200,6 @@ func _apply_sky() -> void:
 	var environment: Environment = $WorldEnvironment.environment
 	environment.sky = sky
 	environment.background_mode = Environment.BG_SKY
-
-
-func _build_bodies() -> void:
-	for definition: CelestialBodyDef in system.bodies:
-		var node = PLANET_SCENE.instantiate()
-		node.planet_radius = definition.radius
-		node.planet_seed = definition.body_seed
-		node.is_star = definition.body_type == CelestialBodyDef.BodyType.STAR
-		node.abs_pos = definition.abs_pos
-		add_child(node)
-
-		# Share the very terrain instance the mesh was built from, so landing
-		# uses exactly the surface that is drawn.
-		var body := definition.to_massive_body()
-		body.terrain = node.terrain
-
-		body_nodes.append(node)
-		bodies.append(body)
-		impostors.append(_build_impostor(definition))
 
 
 ## A unit-radius sphere that stands in for a body at range. Coloured from the
@@ -158,6 +262,7 @@ func _physics_process(delta: float) -> void:
 		player.grounded = grounded
 		player.sync_camera()
 
+	_update_mode(delta)
 	_update_sun()
 	_update_camera_range()
 	_update_detail_levels()
@@ -176,6 +281,33 @@ func _physics_process(delta: float) -> void:
 ## this the terrain simply ends in mid-air.
 ## Points the sunlight from the star towards the active entity, so orbiting to
 ## the far side of a planet actually leaves you in its shadow.
+## Handles the warp transition and interstellar arrival.
+func _update_mode(_delta: float) -> void:
+	if mode == Mode.SYSTEM:
+		if ship.abs_pos.distance_to(SpacePos.new()) > ESCAPE_DISTANCE:
+			_enter_interstellar()
+		return
+
+	for marker in star_markers:
+		marker.position = frame.localize(
+			galaxy.stars[star_markers.find(marker)].position
+		)
+		var distance := galaxy.stars[star_markers.find(marker)].position.distance_to(ship.abs_pos)
+		# Keep each star a visible point of light at any distance.
+		var scale := maxf(distance * 0.02, 1.0e10)
+		marker.scale = Vector3.ONE * scale
+
+	if not _arrival_armed:
+		if ship.abs_pos.distance_to(galaxy.stars[current_system_index].position) > ARRIVAL_DISTANCE * 2.0:
+			_arrival_armed = true
+		return
+
+	for index in range(galaxy.stars.size()):
+		if ship.abs_pos.distance_to(galaxy.stars[index].position) < ARRIVAL_DISTANCE:
+			_enter_system(index)
+			return
+
+
 func _update_sun() -> void:
 	if system == null:
 		return
@@ -199,7 +331,11 @@ func _update_camera_range() -> void:
 
 	var far := 60000.0
 	var near := 0.5
-	if body != null:
+	if mode == Mode.INTERSTELLAR:
+		# Galactic range: star markers sit tens of petametres away.
+		far = 5.0e17
+		near = 1.0e7
+	elif body != null:
 		var altitude := maxf(body.altitude_of(position), 1.0)
 		var horizon := sqrt(2.0 * body.radius * altitude)
 		far = clampf(maxf(60000.0, horizon * 4.0), 60000.0, 4000000.0)
@@ -331,7 +467,15 @@ func _process(_delta: float) -> void:
 	else:
 		status += "\nNEAR   deep space"
 
-	if not piloting:
+	if mode == Mode.INTERSTELLAR:
+		var closest := galaxy.nearest(ship.abs_pos)
+		status += "\nSTATE  INTERSTELLAR"
+		if closest["star"] != null:
+			status += "\nTARGET %s  %s" % [
+				closest["star"].display_name,
+				Navigation.format_distance(closest["distance"]),
+			]
+	elif not piloting:
 		status += "\nSTATE  ON FOOT"
 	elif grounded:
 		status += "\nSTATE  LANDED"

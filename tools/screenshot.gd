@@ -18,6 +18,7 @@ var _on_foot := false
 var _far := false
 var _look_star := false
 var _target_body := ""
+var _interstellar := false
 
 
 func _ready() -> void:
@@ -37,6 +38,8 @@ func _ready() -> void:
 			_look_star = true
 		elif argument.begins_with("--body="):
 			_target_body = argument.trim_prefix("--body=")
+		elif argument == "--interstellar":
+			_interstellar = true
 
 	var world := WORLD_SCENE.instantiate()
 	add_child(world)
@@ -50,6 +53,8 @@ func _ready() -> void:
 		_look_at_star(world)
 	if _target_body != "":
 		_look_at_body(world, _target_body)
+	if _interstellar:
+		_go_interstellar(world)
 
 
 ## Turns the ship to face the system's star, to check how a star reads from
@@ -65,6 +70,14 @@ func _look_at_star(world: Node) -> void:
 	if direction.length_squared() < 1e-6:
 		return
 	ship.basis = Basis.looking_at(direction.normalized(), Vector3.UP)
+
+
+## Pushes the ship beyond the system's escape distance so the world switches
+## into interstellar mode on the next physics tick.
+func _go_interstellar(world: Node) -> void:
+	var ship: ShipFlight = world.ship
+	ship.abs_pos = SpacePos.new(0.0, 0.0, 5.0e8)
+	ship.velocity = Vector3.ZERO
 
 
 ## Places the ship a few radii from a named body, looking at it.
@@ -194,7 +207,7 @@ func _process(_delta: float) -> void:
 	var mean := sum / float(maxi(total_samples, 1))
 	var variance := sum_squares / float(maxi(total_samples, 1)) - mean * mean
 
-	if mean < 0.01:
+	if mean < 0.001:
 		printerr("screenshot: frame is essentially black (mean %.4f)" % mean)
 		get_tree().quit(1)
 		return

@@ -20,6 +20,7 @@ case "${3:-}" in
 	--far) LAND="--far" ;;
 	--star) LAND="--star" ;;
 	--body=*) LAND="$3" ;;
+	--interstellar) LAND="--interstellar" ;;
 esac
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then

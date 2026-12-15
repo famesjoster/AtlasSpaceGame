@@ -12,6 +12,7 @@ const SUITES = [
 	preload("res://tests/test_distance_lod.gd"),
 	preload("res://tests/test_frame.gd"),
 	preload("res://tests/test_flight_rules.gd"),
+	preload("res://tests/test_galaxy.gd"),
 	preload("res://tests/test_gravity.gd"),
 	preload("res://tests/test_player.gd"),
 	preload("res://tests/test_navigation.gd"),
