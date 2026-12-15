@@ -24,6 +24,7 @@ const PLANET_SCENE := preload("res://src/planet/planet.tscn")
 @onready var ship: ShipFlight = $Ship
 @onready var player: PlayerController = $Player
 @onready var ship_camera: Camera3D = $Ship/Camera3D
+@onready var interior: Node3D = $Ship/Interior
 @onready var readout: Label = $HUD/Readout
 @onready var haze: ColorRect = $HUD/Haze
 
@@ -112,6 +113,9 @@ func _ready() -> void:
 
 	ship_camera.current = true
 	player.camera.current = false
+	# The cockpit camera sits inside the cabin; draw the room only when the
+	# pilot is on foot.
+	interior.visible = false
 
 
 ## Loads galaxy star [param index] as the current system.
@@ -453,6 +457,7 @@ func _near_surface() -> bool:
 
 func _enter_cabin() -> void:
 	in_cabin = true
+	interior.visible = true
 	cabin_local = Vector3(0.0, -1.4, 2.0)
 	cabin_yaw = 0.0
 	cabin_pitch = 0.0
@@ -486,6 +491,7 @@ func toggle_pilot() -> void:
 	if piloting:
 		ship_camera.current = true
 		player.camera.current = false
+		interior.visible = false
 		return
 
 	if not _near_surface():
@@ -519,6 +525,7 @@ func toggle_pilot() -> void:
 				)
 				up = radial
 
+	interior.visible = true
 	player.place(exit_position, Vector3.ZERO, up, forward)
 	player.gravity = GravityField.acceleration_at(player.abs_pos, bodies)
 	player.grounded = false
