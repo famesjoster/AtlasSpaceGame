@@ -53,7 +53,13 @@ func _ready() -> void:
 	var spawn_limit := ship.local_speed_limit
 
 	if not bodies.is_empty():
+		# The world's limit is RuleRules' body limit, raised by the escape ramp
+		# that grows exponentially with distance from the star.
 		var expected_limit := FlightRules.speed_limit(ship.abs_pos, bodies)
+		var star_position: SpacePos = world.system.bodies[world.system.star_index].abs_pos
+		var star_distance := ship.abs_pos.distance_to(star_position)
+		var ramp: float = world.ESCAPE_BASE_SPEED * exp(star_distance / world.ESCAPE_SCALE)
+		expected_limit = maxf(expected_limit, minf(ramp, world.INTERSTELLAR_SPEED))
 		if ship.local_speed_limit <= 0.0:
 			failures.append("local_speed_limit was never set by the world")
 		elif absf(ship.local_speed_limit - expected_limit) > 1e-3:
@@ -61,7 +67,7 @@ func _ready() -> void:
 				"local_speed_limit %.3f does not match FlightRules %.3f"
 					% [ship.local_speed_limit, expected_limit]
 			)
-		if expected_limit >= FlightRules.OPEN_SPACE_SPEED:
+		if FlightRules.speed_limit(ship.abs_pos, bodies) >= FlightRules.OPEN_SPACE_SPEED:
 			failures.append("limit at spawn equals open-space speed; bodies not constraining")
 
 	if failures.is_empty():

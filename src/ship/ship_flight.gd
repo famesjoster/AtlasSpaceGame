@@ -98,7 +98,7 @@ func _apply_thrust(delta: float, input: ShipInput) -> void:
 	# open space: it would either take minutes to reach cruise or be violent
 	# near the ground.
 	var ceiling := base_speed_limit()
-	var accel_scale := clampf(ceiling / 500.0, 1.0, 200.0)
+	var accel_scale := clampf(ceiling / 500.0, 1.0, 1.0e15)
 
 	var thrust := (
 		-basis.z * input.thrust_forward

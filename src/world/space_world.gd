@@ -243,10 +243,26 @@ func _physics_process(delta: float) -> void:
 
 	if piloting:
 		var ship_input := Controls.read_ship_input()
-		ship.local_speed_limit = FlightRules.speed_limit(ship.abs_pos, bodies)
+		if mode == Mode.SYSTEM:
+			ship.local_speed_limit = FlightRules.speed_limit(ship.abs_pos, bodies)
+			# Outside a body's influence the ceiling ramps up exponentially with
+			# distance from the star, so flying outward accelerates into a jump.
+			var star_position: SpacePos = system.bodies[system.star_index].abs_pos
+			var star_distance := ship.abs_pos.distance_to(star_position)
+			var ramp := ESCAPE_BASE_SPEED * exp(star_distance / ESCAPE_SCALE)
+			ship.local_speed_limit = maxf(
+				ship.local_speed_limit, minf(ramp, INTERSTELLAR_SPEED)
+			)
+		else:
+			ship.local_speed_limit = INTERSTELLAR_SPEED
+
 		ship.step(delta, ship_input)
-		touching_body = SurfaceContact.resolve(ship, bodies, ship_radius, delta)
-		grounded = SurfaceContact.is_resting(ship, touching_body)
+		if mode == Mode.SYSTEM:
+			touching_body = SurfaceContact.resolve(ship, bodies, ship_radius, delta)
+			grounded = SurfaceContact.is_resting(ship, touching_body)
+		else:
+			touching_body = null
+			grounded = false
 	else:
 		player.gravity = GravityField.acceleration_at(player.abs_pos, bodies)
 		player.up = GravityField.up_at(player.abs_pos, bodies)
