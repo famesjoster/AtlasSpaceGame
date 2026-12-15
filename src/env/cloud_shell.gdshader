@@ -2,7 +2,7 @@ shader_type spatial;
 // A thin cloud shell: a transparent sphere with procedural cloud coverage.
 // Alpha comes from 3D value noise over the direction, thresholded by the
 // planet's cloud_cover. Cheap: one sphere, a few noise samples per pixel.
-render_mode blend_mix, depth_draw_never, cull_back, unshaded;
+render_mode blend_mix, depth_draw_never, cull_back;
 
 uniform float coverage = 0.3;
 uniform vec3 cloud_colour : source_color = vec3(0.90, 0.92, 0.95);
@@ -39,6 +39,11 @@ void fragment() {
 	n /= 1.5;
 	float threshold = 1.0 - clamp(coverage, 0.0, 0.95);
 	float alpha = smoothstep(threshold, threshold + 0.18, n);
+	// Lit by the star: the day side of the shell is bright, the night side
+	// falls into shadow, which is what makes the clouds read as volume rather
+	// than a flat white decal.
 	ALBEDO = cloud_colour;
+	ROUGHNESS = 1.0;
+	METALLIC = 0.0;
 	ALPHA = alpha * opacity;
 }

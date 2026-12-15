@@ -39,7 +39,7 @@ var abs_pos: SpacePos = SpacePos.new()
 var terrain: PlanetTerrain
 
 var _lod_anchor: SpacePos = null
-var _material: StandardMaterial3D
+var _material: Material
 var _patch_nodes: Dictionary = {}
 
 
@@ -163,17 +163,27 @@ func _build_rings() -> void:
 
 
 func _apply_material() -> void:
-	_material = StandardMaterial3D.new()
 	if is_star:
-		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_material.albedo_color = Color(1.0, 0.86, 0.55)
-		_material.emission_enabled = true
-		_material.emission = Color(1.0, 0.82, 0.48)
-		_material.emission_energy_multiplier = 1.6
+		var star_material := StandardMaterial3D.new()
+		star_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		star_material.albedo_color = Color(1.0, 0.86, 0.55)
+		star_material.emission_enabled = true
+		star_material.emission = Color(1.0, 0.82, 0.48)
+		star_material.emission_energy_multiplier = 1.6
+		_material = star_material
 		return
-	_material.vertex_color_use_as_albedo = true
-	_material.roughness = 1.0
-	_material.metallic_specular = 0.0
+
+	# Terrain is a shader rather than a StandardMaterial3D because it samples
+	# the cloud noise to darken the ground under the cloud layer.
+	var surface := ShaderMaterial.new()
+	surface.shader = preload("res://src/planet/planet_surface.gdshader")
+	var coverage := 0.0
+	if profile != null and profile.atmosphere != null:
+		coverage = profile.atmosphere.cloud_cover
+	surface.set_shader_parameter("cloud_cover", coverage)
+	surface.set_shader_parameter("cloud_scale", 6.0)
+	surface.set_shader_parameter("shadow_strength", 0.55)
+	_material = surface
 
 
 ## Identifier for a patch. Level fixes the extents, so face + level + origin
