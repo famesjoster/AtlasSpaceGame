@@ -18,6 +18,7 @@ case "${3:-}" in
 	--land) LAND="--land" ;;
 	--on-foot) LAND="--on-foot" ;;
 	--far) LAND="--far" ;;
+	--star) LAND="--star" ;;
 esac
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then

@@ -27,6 +27,9 @@ var terrain: PlanetTerrain
 ## Gravitational acceleration at the mean surface, in m/s^2.
 var surface_gravity: float = 9.8
 
+## Whether this body is a star. Stars are drawn emissive and host orbits.
+var is_star := false
+
 
 func _init(
 	p_abs_pos: SpacePos,

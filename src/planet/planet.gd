@@ -22,6 +22,9 @@ extends Node3D
 @export var displacement := 0.02
 @export var noise_frequency := 12.0
 
+## Stars are smooth, emissive spheres rather than rocky terrain.
+@export var is_star := false
+
 ## How far the camera must move before the patch selection is recomputed.
 @export var lod_update_distance := 200.0
 
@@ -37,6 +40,9 @@ var _patch_nodes: Dictionary = {}
 
 
 func _ready() -> void:
+	if is_star:
+		# A star should read as a glowing sphere, not a lumpy rock.
+		displacement = 0.0
 	_apply_material()
 	terrain = PlanetTerrain.new(
 		planet_seed, planet_radius, displacement, noise_frequency
@@ -45,6 +51,13 @@ func _ready() -> void:
 
 func _apply_material() -> void:
 	_material = StandardMaterial3D.new()
+	if is_star:
+		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_material.albedo_color = Color(1.0, 0.86, 0.55)
+		_material.emission_enabled = true
+		_material.emission = Color(1.0, 0.82, 0.48)
+		_material.emission_energy_multiplier = 1.6
+		return
 	_material.vertex_color_use_as_albedo = true
 	_material.roughness = 1.0
 	_material.metallic_specular = 0.0

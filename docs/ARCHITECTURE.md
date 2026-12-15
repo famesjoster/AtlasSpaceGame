@@ -59,6 +59,27 @@ renderer does not provide `EYE_DIRECTION` in sky shaders, so the view
 direction cannot be recovered there. `StarfieldTexture` bakes the stars into
 an equirectangular image instead, deterministically from the system seed.
 
+### The system has a centre: a star and orbits
+
+`StarSystem.demo_system()` builds a star at the origin plus bodies placed on
+orbits around it or around each other. `CelestialBodyDef` carries the orbital
+elements (`orbit_parent`, `orbit_radius`, `orbit_phase`, `orbit_inclination`)
+and `_resolve_orbits()` fixes positions once at build time.
+
+**Orbits are static.** Nothing moves; what exists is a shape and a centre.
+Dynamic orbits are a later problem, and nothing in the architecture blocks
+them: body positions are already absolute and the [Frame] re-localises every
+body every tick.
+
+A star is just a body with `BodyType.STAR`: a smooth sphere (displacement
+zeroed) drawn unshaded and emissive, with a much larger radius and surface
+gravity. Because it is an ordinary body, `DistanceLOD` already keeps it
+visible from anywhere and makes it something to navigate toward.
+
+Lighting follows the star rather than a fixed direction: `SpaceWorld` points
+the sun light from the star's position through the active camera each tick, so
+orbiting to a planet's far side actually leaves you in shadow.
+
 ### The world is a system, not a planet
 
 `SpaceWorld` never refers to "the planet". It holds a `StarSystem`, which owns
@@ -67,7 +88,8 @@ zero or more `CelestialBodyDef`s, and instantiates one visual node per body.
 later by collision) and `body_nodes` (visuals) are parallel arrays.
 
 A system with no bodies is legal and means deep space. Anything that assumes a
-primary body must handle its absence.
+primary body must handle its absence (`star_position()` returns null, and
+`primary_index()` still names an index).
 
 ### Rules for new code
 

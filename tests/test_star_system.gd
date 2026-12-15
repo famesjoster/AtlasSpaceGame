@@ -81,16 +81,16 @@ func _test_different_seeds_differ() -> void:
 
 func _test_primary_position() -> void:
 	var system := StarSystem.demo_system(5)
+	assert_true(system.star_index >= 0, "the demo system has a star")
 	assert_true(
-		system.primary_position().is_equal_approx(system.bodies[0].abs_pos, 1e-6),
-		"primary_position is the first body"
+		system.star_position().is_equal_approx(system.bodies[system.star_index].abs_pos, 1e-6),
+		"star_position is the star body's position"
 	)
+	assert_eq(system.primary_index(), system.star_index, "the star is the primary body")
+
 	var empty := StarSystem.new()
-	empty.spawn_position = SpacePos.new(1.0, 2.0, 3.0)
-	assert_true(
-		empty.primary_position().is_equal_approx(empty.spawn_position, 1e-6),
-		"an empty system falls back to the spawn point"
-	)
+	assert_eq(empty.star_position(), null, "a system without a star has no star position")
+	assert_eq(empty.primary_index(), 0, "primary_index still names an index")
 
 
 func _test_definitions_convert_to_runtime_bodies() -> void:

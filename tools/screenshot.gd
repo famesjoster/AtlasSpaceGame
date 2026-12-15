@@ -16,6 +16,7 @@ var _output_path := "user://screenshot.png"
 var _land := false
 var _on_foot := false
 var _far := false
+var _look_star := false
 
 
 func _ready() -> void:
@@ -31,6 +32,8 @@ func _ready() -> void:
 			_on_foot = true
 		elif argument == "--far":
 			_far = true
+		elif argument == "--star":
+			_look_star = true
 
 	var world := WORLD_SCENE.instantiate()
 	add_child(world)
@@ -40,6 +43,23 @@ func _ready() -> void:
 		world.toggle_pilot()
 	if _far:
 		_place_far(world)
+	if _look_star:
+		_look_at_star(world)
+
+
+## Turns the ship to face the system's star, to check how a star reads from
+## orbit and that its impostor is visible at distance.
+func _look_at_star(world: Node) -> void:
+	var star: SpacePos = world.system.star_position()
+	if star == null:
+		return
+	var ship: ShipFlight = world.ship
+	var direction := Vector3(
+		star.x - ship.abs_pos.x, star.y - ship.abs_pos.y, star.z - ship.abs_pos.z
+	)
+	if direction.length_squared() < 1e-6:
+		return
+	ship.basis = Basis.looking_at(direction.normalized(), Vector3.UP)
 
 
 ## Parks the ship well beyond the camera's far plane, to check that a body is

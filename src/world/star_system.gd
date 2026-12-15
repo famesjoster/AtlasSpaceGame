@@ -2,10 +2,12 @@ class_name StarSystem
 extends RefCounted
 ## A star system: everything that can be flown to, landed on or orbited.
 ##
-## The world is described by a system, not by a single planet. A system may
-## hold zero bodies (deep space), one, or many, and the simulation must not
-## assume otherwise. Procedural generation in a later milestone fills this in;
-## for now [method demo_system] produces a small hand-picked layout.
+## The world is described by a system, not by a single planet. A system holds a
+## star and any number of bodies on orbits around it or around each other.
+##
+## Orbits are static: positions are resolved once when the system is built.
+## Dynamic orbits are a later problem; what matters here is that the system
+## has a centre and a shape.
 
 var display_name := "Unnamed System"
 
@@ -13,13 +15,19 @@ var system_seed := 0
 
 var bodies: Array[CelestialBodyDef] = []
 
+## Index into [member bodies] of the star, or -1 if the system has no star.
+var star_index := -1
+
 ## Where the player starts, in absolute coordinates.
 var spawn_position: SpacePos = SpacePos.new()
 
+## Direction the ship should face on spawn (towards the primary).
+var spawn_facing: Vector3 = Vector3.FORWARD
 
-## A three-body system: one primary rocky planet, a moon, and an asteroid.
-## Positions are jittered from [param seed_value] so different seeds give
-## different layouts, deterministically.
+
+## A four-body system: a star, one large planet, one moon of that planet, and
+## one distant planet. Orbit phases are jittered from [param seed_value] so
+## different seeds give different layouts, deterministically.
 static func demo_system(seed_value: int) -> StarSystem:
 	var system := StarSystem.new()
 	system.display_name = "Atlas"
@@ -28,73 +36,105 @@ static func demo_system(seed_value: int) -> StarSystem:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 
+	# --- The star, fixed at the origin ---------------------------------
+	var star := CelestialBodyDef.new()
+	star.display_name = "Atlas"
+	star.body_type = CelestialBodyDef.BodyType.STAR
+	star.body_seed = seed_value
+	star.radius = 300000.0
+	star.surface_gravity = 60.0
+	star.abs_pos = SpacePos.new()
+	star.influence_radius = star.radius * 4.0
+	star.orbit_parent = -1
+	system.bodies.append(star)
+	system.star_index = 0
+
+	# --- Primary planet on a large orbit around the star ---------------
 	var primary := CelestialBodyDef.new()
 	primary.display_name = "Terra Nova"
+	primary.body_type = CelestialBodyDef.BodyType.PLANET
 	primary.body_seed = seed_value
 	primary.radius = 40000.0
-	primary.abs_pos = SpacePos.new()
+	primary.orbit_parent = system.star_index
+	primary.orbit_radius = 3000000.0
+	primary.orbit_phase = rng.randf_range(0.0, TAU)
 	primary.influence_radius = primary.radius * 5.0
 	system.bodies.append(primary)
 
-	# Start well out, so the planet reads as a world you approach rather than
-	# a floor you are standing on. At 2.5 radii the disc subtends about 33
-	# degrees, roughly half the vertical field of view.
-	system.spawn_position = SpacePos.new(0.0, 0.0, primary.radius * 3.5)
+	# --- Moon of the primary, close enough to be a landmark ------------
+	var moon := CelestialBodyDef.new()
+	moon.display_name = "Sable"
+	moon.body_type = CelestialBodyDef.BodyType.MOON
+	moon.body_seed = seed_value + 1013
+	moon.radius = 8000.0
+	moon.orbit_parent = 1
+	moon.orbit_radius = 260000.0
+	moon.orbit_phase = rng.randf_range(-0.9, -0.2)
+	moon.orbit_inclination = rng.randf_range(-0.15, 0.15)
+	moon.influence_radius = maxf(moon.radius * 5.0, 40000.0)
+	system.bodies.append(moon)
 
-	# Companion placement is constrained rather than free: the azimuth band has
-	# to clear the primary's angular radius (~19.5 degrees from spawn) or the
-	# companion hides behind it, stay inside the camera's horizontal field of
-	# view (~54 degrees), and land on the sunlit hemisphere. The sun is fixed
-	# in world space, so bodies to the left of the primary render as nearly
-	# black crescents.
-	var companions := [
-		{
-			"name": "Sable",
-			"radius": 8000.0,
-			"azimuth": [0.60, 0.72],
-			"distance": [230000.0, 300000.0],
-			"elevation": [8000.0, 24000.0],
-		},
-		{
-			"name": "Ember",
-			"radius": 3000.0,
-			"azimuth": [0.80, 0.92],
-			"distance": [150000.0, 200000.0],
-			"elevation": [-30000.0, -12000.0],
-		},
-	]
-	for index in range(companions.size()):
-		var spec: Dictionary = companions[index]
-		var body := CelestialBodyDef.new()
-		body.display_name = spec["name"]
-		body.body_seed = seed_value + (index + 1) * 1013
-		body.radius = spec["radius"]
-		body.abs_pos = _companion_position(rng, spec)
-		body.influence_radius = maxf(body.radius * 5.0, 40000.0)
-		system.bodies.append(body)
+	# --- A distant planet around the same star -------------------------
+	var distant := CelestialBodyDef.new()
+	distant.display_name = "Ember"
+	distant.body_type = CelestialBodyDef.BodyType.PLANET
+	distant.body_seed = seed_value + 2026
+	distant.radius = 3000.0
+	distant.orbit_parent = system.star_index
+	distant.orbit_radius = 6000000.0
+	distant.orbit_phase = rng.randf_range(0.0, TAU)
+	distant.influence_radius = maxf(distant.radius * 5.0, 40000.0)
+	system.bodies.append(distant)
 
+	_resolve_orbits(system)
+
+	# Start in orbit above the primary, on the side facing away from the star,
+	# so the planet is front-lit wherever the orbit phase happens to put it.
+	var to_primary := Vector3(
+		primary.abs_pos.x - star.abs_pos.x,
+		primary.abs_pos.y - star.abs_pos.y,
+		primary.abs_pos.z - star.abs_pos.z
+	).normalized()
+	var start_radius := primary.radius * 3.5
+	# Spawn on the star-facing side of the primary: the star is then behind the
+	# camera and the planet is front-lit, whichever way the orbit phase points.
+	system.spawn_position = SpacePos.new(
+		primary.abs_pos.x - to_primary.x * start_radius,
+		primary.abs_pos.y - to_primary.y * start_radius,
+		primary.abs_pos.z - to_primary.z * start_radius
+	)
+	system.spawn_facing = to_primary
 	return system
 
 
-## A point ahead of the primary and to the sunlit side, within the camera's
-## field of view and clear of the primary's disc.
-static func _companion_position(rng: RandomNumberGenerator, spec: Dictionary) -> SpacePos:
-	var azimuth_band: Array = spec["azimuth"]
-	var distance_band: Array = spec["distance"]
-	var elevation_band: Array = spec["elevation"]
-	var azimuth := rng.randf_range(azimuth_band[0], azimuth_band[1])
-	var distance := rng.randf_range(distance_band[0], distance_band[1])
-	var elevation := rng.randf_range(elevation_band[0], elevation_band[1])
-	return SpacePos.new(
-		sin(azimuth) * distance,
-		elevation,
-		-cos(azimuth) * distance,
-	)
+## Resolves each body's position from its orbital elements. Parents must
+## appear earlier in the list than their children.
+static func _resolve_orbits(system: StarSystem) -> void:
+	for index in range(system.bodies.size()):
+		var body := system.bodies[index]
+		if body.orbit_parent < 0 or body.orbit_parent >= index:
+			continue
+		var parent := system.bodies[body.orbit_parent]
+		var x := cos(body.orbit_phase) * body.orbit_radius
+		var z := sin(body.orbit_phase) * body.orbit_radius
+		var lift := sin(body.orbit_inclination) * body.orbit_radius * 0.2
+		body.abs_pos = SpacePos.new(
+			parent.abs_pos.x + x,
+			parent.abs_pos.y + lift,
+			parent.abs_pos.z + z
+		)
 
 
-## Absolute position of this system's primary body, or the spawn point if the
-## system is empty.
-func primary_position() -> SpacePos:
-	if bodies.is_empty():
-		return spawn_position.copy()
-	return bodies[0].abs_pos.copy()
+## Absolute position of the system's star, or null if it has none.
+func star_position() -> SpacePos:
+	if star_index < 0 or star_index >= bodies.size():
+		return null
+	return bodies[star_index].abs_pos
+
+
+## Index of the largest body, used as the fallback centre for anything that
+## expects one (spawn framing, orientation).
+func primary_index() -> int:
+	if star_index >= 0:
+		return star_index
+	return 0

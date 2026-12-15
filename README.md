@@ -18,6 +18,8 @@ procedural surface, and you can get out and walk around under real gravity
 
 ![On foot on the surface](docs/on-foot.png)
 
+![The star, seen from orbit around the primary planet](docs/star.png)
+
 ![Bodies remain visible as scaled impostors past the draw distance](docs/distant.png)
 
 ## Requirements

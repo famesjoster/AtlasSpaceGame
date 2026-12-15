@@ -50,17 +50,14 @@ var piloting := true
 
 
 func _ready() -> void:
-	# A DirectionalLight3D shines along -Z of its basis, so a surface facing
-	# +Z (which is what a camera at +Z sees) is lit when the light's basis.z
-	# points at the camera. That is close to identity.
-	$Sun.rotation_degrees = Vector3(-20.0, 25.0, 0.0)
-
 	system = StarSystem.demo_system(system_seed)
 	_apply_sky()
 	_build_bodies()
 
 	ship.abs_pos = system.spawn_position.copy()
 	ship.velocity = Vector3.ZERO
+	if not system.spawn_facing.is_zero_approx():
+		ship.basis = Basis.looking_at(system.spawn_facing.normalized(), Vector3.UP)
 	player.abs_pos = ship.abs_pos.copy()
 
 	frame.rebase_to(ship.abs_pos)
@@ -86,6 +83,7 @@ func _build_bodies() -> void:
 		var node = PLANET_SCENE.instantiate()
 		node.planet_radius = definition.radius
 		node.planet_seed = definition.body_seed
+		node.is_star = definition.body_type == CelestialBodyDef.BodyType.STAR
 		node.abs_pos = definition.abs_pos
 		add_child(node)
 
@@ -109,9 +107,16 @@ func _build_impostor(definition: CelestialBodyDef) -> MeshInstance3D:
 	mesh.rings = 12
 
 	var material := StandardMaterial3D.new()
-	material.albedo_color = PlanetGen.elevation_colour(0.15)
-	material.roughness = 1.0
-	material.metallic_specular = 0.0
+	if definition.body_type == CelestialBodyDef.BodyType.STAR:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(1.0, 0.86, 0.55)
+		material.emission_enabled = true
+		material.emission = Color(1.0, 0.82, 0.48)
+		material.emission_energy_multiplier = 1.6
+	else:
+		material.albedo_color = PlanetGen.elevation_colour(0.15)
+		material.roughness = 1.0
+		material.metallic_specular = 0.0
 
 	var impostor := MeshInstance3D.new()
 	impostor.name = "Impostor_%s" % definition.display_name.replace(" ", "")
@@ -150,6 +155,7 @@ func _physics_process(delta: float) -> void:
 		player.grounded = grounded
 		player.sync_camera()
 
+	_update_sun()
 	_update_camera_range()
 	_update_detail_levels()
 
@@ -165,6 +171,25 @@ func _physics_process(delta: float) -> void:
 ## A fixed 60 km far plane works on a 3 km rock. On a 40 km planet seen from
 ## 8 km up the horizon is 25 km away, and from 100 km up it is 90 km - without
 ## this the terrain simply ends in mid-air.
+## Points the sunlight from the star towards the active entity, so orbiting to
+## the far side of a planet actually leaves you in its shadow.
+func _update_sun() -> void:
+	if system == null:
+		return
+	var star := system.star_position()
+	if star == null:
+		return
+	var position := active_position()
+	var direction := Vector3(
+		position.x - star.x, position.y - star.y, position.z - star.z
+	)
+	if direction.length_squared() < 1e-6:
+		return
+	# A DirectionalLight3D shines along -Z of its basis, so looking_at a
+	# direction makes it travel that way.
+	$Sun.transform = Transform3D(Basis.looking_at(direction.normalized(), Vector3.UP), Vector3.ZERO)
+
+
 func _update_camera_range() -> void:
 	var position := active_position()
 	var body := FlightRules.dominant_body(position, bodies)
